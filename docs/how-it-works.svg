@@ -6,10 +6,11 @@
   <defs>
     <style>
       text { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif; }
-      .title { fill: #1b1b1b; font-weight: 600; font-size: 14px; }
-      .body  { fill: #616161; font-size: 13px; }
-      .label { fill: #616161; font-size: 13px; }
-      .num   { fill: #ffffff; font-weight: 600; font-size: 13px; text-anchor: middle; }
+      /* sizes chosen so the text is still ~14 px when GitHub scales the picture into the README column */
+      .title { fill: #1b1b1b; font-weight: 600; font-size: 19px; }
+      .body  { fill: #505050; font-size: 16px; }
+      .label { fill: #505050; font-size: 17px; }
+      .num   { fill: #ffffff; font-weight: 600; font-size: 16px; text-anchor: middle; }
     </style>
     <linearGradient id="pcScreen" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#005FB8"/>
@@ -101,30 +102,30 @@
 
   <!-- step badges on the picture -->
   <g filter="url(#soft)">
-    <circle cx="456" cy="140" r="13" fill="#ffffff"/>
-    <circle cx="752" cy="190" r="13" fill="#ffffff"/>
-    <circle cx="532" cy="274" r="13" fill="#ffffff"/>
+    <circle cx="456" cy="140" r="15" fill="#ffffff"/>
+    <circle cx="752" cy="190" r="15" fill="#ffffff"/>
+    <circle cx="532" cy="274" r="15" fill="#ffffff"/>
   </g>
-  <text x="456" y="145" class="num" style="fill:#0078D4">1</text>
-  <text x="752" y="195" class="num" style="fill:#107C41">2</text>
-  <text x="532" y="279" class="num" style="fill:#616161">3</text>
+  <text x="456" y="146" class="num" style="fill:#0078D4">1</text>
+  <text x="752" y="196" class="num" style="fill:#107C41">2</text>
+  <text x="532" y="280" class="num" style="fill:#616161">3</text>
 
   <!-- device labels -->
-  <text class="label" x="280" y="28" text-anchor="middle">Windows PC</text>
-  <text class="label" x="730" y="68" text-anchor="middle">Android tablet</text>
-  <text class="label" x="730" y="324" text-anchor="middle">no app needed on the device</text>
-  <text class="label" x="292" y="424" text-anchor="middle">one mouse and keyboard for both</text>
+  <text class="label" x="280" y="29" text-anchor="middle">Windows PC</text>
+  <text class="label" x="730" y="69" text-anchor="middle">Android tablet</text>
+  <text class="label" x="730" y="326" text-anchor="middle">no app on the tablet</text>
+  <text class="label" x="292" y="426" text-anchor="middle">one mouse and keyboard</text>
 
   <!-- legend -->
-  <circle cx="74" cy="463" r="12" fill="#0078D4"/><text x="74" y="468" class="num">1</text>
-  <text class="title" x="96" y="460">Push past the edge</text>
-  <text class="body" x="96" y="480">at the side where the tablet stands</text>
+  <circle cx="70" cy="463" r="14" fill="#0078D4"/><text x="70" y="469" class="num">1</text>
+  <text class="title" x="94" y="458">Push past the edge</text>
+  <text class="body" x="94" y="482">where the tablet stands</text>
 
-  <circle cx="384" cy="463" r="12" fill="#3DDC84"/><text x="384" y="468" class="num" style="fill:#0b3d22">2</text>
-  <text class="title" x="406" y="460">Keep working on the tablet</text>
-  <text class="body" x="406" y="480">pointer and typing go to Android</text>
+  <circle cx="380" cy="463" r="14" fill="#3DDC84"/><text x="380" y="469" class="num" style="fill:#0b3d22">2</text>
+  <text class="title" x="404" y="458">Work on the tablet</text>
+  <text class="body" x="404" y="482">mouse and keyboard on Android</text>
 
-  <circle cx="684" cy="463" r="12" fill="#616161"/><text x="684" y="468" class="num">3</text>
-  <text class="title" x="706" y="460">Come back</text>
-  <text class="body" x="706" y="480">via the edge facing the PC, same height</text>
+  <circle cx="680" cy="463" r="14" fill="#616161"/><text x="680" y="469" class="num">3</text>
+  <text class="title" x="704" y="458">Come back</text>
+  <text class="body" x="704" y="482">edge facing the PC, same height</text>
 </svg>
