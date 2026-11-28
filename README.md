@@ -1,0 +1,108 @@
+# Mouse Bridge for Android 1.0.3
+
+Use the mouse and keyboard of your Windows PC seamlessly on an Android device – tablet or phone – as if it were
+another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
+back to the edge and it is on Windows again, at the same height.
+
+## Requirements
+
+- Windows 10 or 11 (64-bit)
+- Android device with Android 11 or later (for "Wireless debugging"), on the same Wi-Fi network as the PC – or
+  connected by USB cable
+- No administrator rights needed, no app on the Android device
+
+Developed and tested with an Android tablet. Phones work the same way technically; the bridge reads the screen
+size and rotation from the device and calibrates the pointer speed by itself on the first switch.
+
+Language: chosen automatically from the Windows display language – German if Windows is set to German,
+otherwise English. This applies to the program, the wizard, the installer and the log; there is nothing to set.
+
+## Installation
+
+1. Unzip the ZIP file.
+2. Double-click `Setup.exe`. Windows may ask for confirmation ("Windows protected your PC" → *More info* →
+   *Run anyway*) because the program is not signed.
+3. Choose whether the bridge should start with Windows (recommended) and click **Install**.
+
+It is installed to `%LOCALAPPDATA%\Programs\MouseBridgeForAndroid`, with an entry in the Start menu and under
+*Settings → Apps* (for uninstalling). Upgrading from the earlier name *Android Mouse Bridge*: the installer takes
+over the existing installation, including the pairing and settings, and removes the old entries.
+
+## First pairing (one time only)
+
+On first start, the pairing wizard opens:
+
+1. On the Android device, turn on **developer options**: *Settings → About tablet* (or *About phone*)
+   *→ tap "Build number" 7 times*.
+2. *Settings → System → Developer options →* turn on ***Wireless debugging***.
+3. There, tap **"Pair device with pairing code"** – the device shows a 6-digit code.
+4. In the wizard, enter the code and click **Pair** (the wizard finds the address by itself).
+5. Select the device in the list and click **Use this device**.
+
+Alternatively via USB cable: turn on *USB debugging*, plug in the cable, allow the prompt on the device and
+select the device in the wizard.
+
+Later you can open the wizard from the icon in the notification area of the taskbar (right-click →
+*Pair / change device*).
+
+## Usage
+
+- **Set the side:** After each connection, push the mouse well past the screen edge where the device is placed,
+  once (an edge indicator shows the progress). From then on, the mouse switches immediately at that edge; all
+  other edges behave normally. Works at any left or right outer edge, also with several monitors.
+- **Back:** On the device, move to the edge facing the PC.
+- **Display off:** The same deliberate gesture wakes the device and then switches over (and sets the side
+  again).
+- **Emergency release:** left **Alt** key – the mouse is back on Windows immediately.
+- **Keyboard:** types on the device while the mouse is there. The Windows key and combinations (e.g. Win+Tab)
+  go to the device; Win+A opens the notifications, Win+D the home screen; volume, media and Print Screen keys
+  act on the device.
+- **On the first switch**, the bridge measures once how far the pointer on the device moves per mouse movement
+  (the pointer briefly jumps up and down once).
+- Locking Windows, screen off, sleep, plugging monitors in or out and Wi-Fi dropouts are handled by the bridge
+  itself; it reconnects automatically.
+
+## Good to know
+
+- The bridge turns off **mouse acceleration** on the Android device (needed for an exact return).
+- If one monitor is only partly next to another, Windows moves the pointer to the neighbouring monitor along
+  the free part of the edge. To switch there: turn off *Settings → System → Display → Multiple displays →
+  "Ease cursor movement between displays"*.
+- If the device is locked, Android turns off the lock screen after about 10 seconds even while the mouse moves
+  on it – simply type the PIN on the PC keyboard.
+- When the PC runs on battery, switching can be a little slower (Windows throttles the processor then).
+
+## Security and privacy
+
+- "Wireless debugging" gives paired PCs far-reaching access to the Android device. Pair only with your own PC;
+  if you no longer use the bridge, turn off Wireless debugging and the developer options again.
+- No data is sent to the internet. Everything runs locally between the PC and the Android device.
+- Only this is stored: the paired device (serial number, model name) and one measured value in
+  `%APPDATA%\MouseBridgeForAndroid\settings.ini`, the last address and a log in `%LOCALAPPDATA%\MouseBridgeForAndroid\`.
+
+## Troubleshooting
+
+- Right-click the icon → *Show log*.
+- Device not found: is "Wireless debugging" still on? (Android sometimes turns it off by itself after a Wi-Fi
+  change.) Are the PC and the device on the same network?
+- Side set wrong: right-click → *Reset device side*.
+
+## Uninstall
+
+*Settings → Apps → Installed apps → Mouse Bridge for Android → Uninstall*. If you want, the pairing and settings are
+removed as well.
+
+## Technology and licenses
+
+The bridge uses [scrcpy](https://github.com/Genymobile/scrcpy) (without video) as a virtual USB mouse and
+keyboard on the Android device, and the Android Debug Bridge (adb).
+
+Mouse Bridge for Android is licensed under the MIT License (`LICENSE`). Licenses of the included components: see
+`THIRD-PARTY-NOTICES.txt` and the `licenses` folder. "Android" is a trademark of Google LLC; this program is not
+affiliated with or endorsed by Google or Microsoft.
+
+## Building from source
+
+See [BUILD.md](BUILD.md). In short: `powershell -ExecutionPolicy Bypass -File build.ps1` downloads the official
+scrcpy 3.3.4 package (checksum-verified), compiles `Setup.exe` and writes the distribution ZIP. Releases on GitHub are
+built the same way by GitHub Actions.

@@ -1,0 +1,8 @@
+# build output and downloads
+*.zip
+publish/
+# test results and logs (may contain local addresses)
+tests/progress*.txt
+tests/*.csv
+tests/devnames.txt
+*.log

@@ -1,0 +1,44 @@
+name: Release
+
+# Builds the distribution ZIP on a clean Windows machine from this repository and the official scrcpy release
+# (checksum-verified in build.ps1). A pushed tag vX.Y.Z publishes it as a GitHub release; a manual run only
+# keeps the ZIP as a workflow artifact.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches VERSION.txt
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        run: |
+          $v = (Get-Content app\VERSION.txt -Raw).Trim()
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match app\VERSION.txt ($v)" }
+
+      - name: Build
+        shell: powershell
+        run: .\build.ps1 -OutDir out
+
+      - name: Keep package as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: out/*.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = (Get-ChildItem out\*.zip | Select-Object -First 1).FullName
+          gh release create $env:GITHUB_REF_NAME $zip --title "Mouse Bridge for Android $env:GITHUB_REF_NAME" --generate-notes
