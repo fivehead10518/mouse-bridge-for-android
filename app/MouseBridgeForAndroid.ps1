@@ -204,13 +204,30 @@ public static class MouseBridgeForAndroid {
   // scrcpy (SDL) haelt die Maus im Einfang-Modus auf einem 1x1-Pixel-Bereich fest
   static bool Captured() { RECT r; return GetClipCursor(out r) && (r.R - r.L) <= 2 && (r.B - r.T) <= 2; }
   static bool ButtonsDown() { return (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0; }
-  static void Focus(IntPtr h) {
-    IntPtr fg = GetForegroundWindow(); if (fg == h) return;
+  static bool Focus(IntPtr h) {
+    IntPtr fg = GetForegroundWindow(); if (fg == h) return true;
     uint me = GetCurrentThreadId(), other = GetWindowThreadProcessId(fg, IntPtr.Zero);
     AttachThreadInput(me, other, true);
     if (h == hwnd) BringWindowToTop(h);       // nur fuer scrcpy noetig; bei anderen Fenstern kostet es Zeit
     SetForegroundWindow(h);
     AttachThreadInput(me, other, false);
+    return GetForegroundWindow() == h;
+  }
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  static string ClassOf(IntPtr h) { System.Text.StringBuilder s = new System.Text.StringBuilder(128); GetClassName(h, s, s.Capacity); return s.ToString(); }
+  // Vordergrund von scrcpy an ein anderes Fenster zurueckgeben. Nimmt Windows das Wunschfenster nicht an (z. B. weil
+  // es inzwischen unsichtbar ist), geht der Vordergrund an den Desktop - scrcpy darf ihn nie behalten, sonst
+  // bekaeme es alle Mausbewegungen und schickte sie ans Geraet.
+  static bool GiveBackFocus(IntPtr preferred) {
+    bool usable = preferred != IntPtr.Zero && preferred != hwnd && IsWindow(preferred) && IsWindowVisible(preferred);
+    if (usable && Focus(preferred)) return true;
+    IntPtr shell = GetShellWindow();
+    if (Focus(shell)) {
+      if (preferred != IntPtr.Zero) Log(L("Vordergrund an den Desktop statt an ", "Foreground given to the desktop instead of ") + ClassOf(preferred) + L(" (nicht angenommen)", " (not accepted)"));
+      return true;
+    }
+    return false;
   }
   // Immer ganz oben (HWND_TOPMOST): sonst laege das unsichtbare Fenster auf Hoehe der Taskleiste unter ihr,
   // der Einfang-Klick ginge an die Taskleiste (ganz rechts sogar an "Desktop anzeigen") und der Wechsel scheiterte
@@ -935,11 +952,14 @@ public static class MouseBridgeForAndroid {
   static void KeepScrcpyInBackground() {
     IntPtr fg = GetForegroundWindow();
     if (fg != IntPtr.Zero && fg != hwnd) { lastOtherFg = fg; return; }
-    if (fg != hwnd || hwnd == IntPtr.Zero) return;
-    IntPtr target = (lastOtherFg != IntPtr.Zero && IsWindow(lastOtherFg)) ? lastOtherFg : GetShellWindow();
-    Focus(target);
-    Log(L("scrcpy hatte den Vordergrund ohne Wechsel aufs Geraet - zurueckgegeben", "scrcpy took the foreground without a switch to the device - given back"));
+    if (fg != hwnd || hwnd == IntPtr.Zero) { giveBackLogged = false; return; }
+    bool ok = GiveBackFocus(lastOtherFg);
+    // eine Zeile pro Vorfall (frueher bis zu 170 Zeilen, wenn die Rueckgabe hing)
+    if (!giveBackLogged) Log(ok ? L("scrcpy hatte den Vordergrund ohne Wechsel aufs Geraet - zurueckgegeben", "scrcpy took the foreground without a switch to the device - given back")
+                                : L("scrcpy hat den Vordergrund - Rueckgabe abgelehnt, versuche weiter", "scrcpy has the foreground - give-back refused, retrying"));
+    giveBackLogged = !ok;
   }
+  static bool giveBackLogged = false;
 
 
   // ================= Wechsel =================
@@ -1123,7 +1143,6 @@ public static class MouseBridgeForAndroid {
     if (moveCursor) ParkTabletPointer();
     onTablet = false; releasePendingSince = -1;
     lock (lk) { tracking = false; returnReq = false; enterReq = false; pushCount = 0; darkPendingUntil = -1; }
-    IntPtr target = (prevFg != IntPtr.Zero && IsWindow(prevFg) && prevFg != hwnd) ? prevFg : GetShellWindow();
     POINT rp = PcPoint(entrySide, enterBounds, frac, ReturnInsetPx);
     int x = rp.X, y = rp.Y;
     // SDL setzt den Zeiger beim Freigeben in die Fenstermitte -> Fenster vorher auf das Ziel zentrieren
@@ -1131,7 +1150,7 @@ public static class MouseBridgeForAndroid {
     // unmittelbar vor der Freigabe noch einmal in die Ecke: Bewegungen, die seit dem ersten Mal noch aufs Geraet
     // gingen (die Hand schiebt ja weiter Richtung PC), ziehen den Zeiger sonst ein Stueck zurueck ins Bild
     if (moveCursor && displayOn && Captured()) { int dir = PcDir(entrySide); for (int i = 0; i < 3; i++) Move(PosStep * dir, PosStep); }
-    if (GetForegroundWindow() == hwnd) Focus(target);       // Fokusverlust beendet das Einfangen
+    if (GetForegroundWindow() == hwnd) GiveBackFocus(prevFg);   // Fokusverlust beendet das Einfangen
     if (moveCursor) {
       SetCursorPos(x, y);
       for (int i = 0; i < 40 && Captured(); i++) Thread.Sleep(1);
