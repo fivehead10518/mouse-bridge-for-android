@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" role="img" aria-labelledby="title desc">
+  <title id="title">How Mouse Bridge for Android works</title>
+  <desc id="desc">A Windows PC monitor with an Android tablet next to it. The mouse pointer is pushed past the right edge of the monitor, continues on the tablet at the same relative height, and returns to Windows from the tablet edge that faces the PC.</desc>
+  <!-- Colours from the app icon: Windows blue #0078D4, Android green #3DDC84, white pointer.
+       Fluent styling: Segoe UI, light Mica-like surface, soft elevation shadows, rounded corners. -->
+  <defs>
+    <style>
+      text { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif; }
+      .title { fill: #1b1b1b; font-weight: 600; font-size: 14px; }
+      .body  { fill: #616161; font-size: 13px; }
+      .label { fill: #616161; font-size: 13px; }
+      .num   { fill: #ffffff; font-weight: 600; font-size: 13px; text-anchor: middle; }
+    </style>
+    <linearGradient id="pcScreen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#005FB8"/>
+      <stop offset="0.55" stop-color="#0078D4"/>
+      <stop offset="1" stop-color="#4CC2FF"/>
+    </linearGradient>
+    <linearGradient id="tabScreen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1FA463"/>
+      <stop offset="0.5" stop-color="#3DDC84"/>
+      <stop offset="1" stop-color="#9CF0C0"/>
+    </linearGradient>
+    <linearGradient id="bridge" x1="486" y1="0" x2="576" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0078D4"/>
+      <stop offset="1" stop-color="#3DDC84"/>
+    </linearGradient>
+    <filter id="elev" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.14"/>
+    </filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#000000" flood-opacity="0.25"/>
+    </filter>
+    <filter id="glow" x="-300%" y="-10%" width="700%" height="120%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <marker id="arrowWhite" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#ffffff"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#0078D4"/>
+    </marker>
+    <path id="cursor" d="M0 0 L0 22 L6 17 L10 26 L14 24 L10 15 L18 15 Z" fill="#ffffff" stroke="#1b1b1b" stroke-width="1.5" stroke-linejoin="round"/>
+  </defs>
+
+  <!-- surface (own background: reads the same in GitHub's light and dark theme) -->
+  <rect x="1" y="1" width="958" height="498" rx="12" fill="#f3f3f3" stroke="#e5e5e5" stroke-width="1.5"/>
+
+  <!-- Windows PC -->
+  <g filter="url(#elev)">
+    <rect x="60" y="40" width="440" height="270" rx="12" fill="#202020"/>
+    <rect x="248" y="310" width="64" height="32" fill="#2b2b2b"/>
+    <rect x="196" y="342" width="168" height="10" rx="5" fill="#2b2b2b"/>
+  </g>
+  <rect x="73" y="53" width="414" height="244" rx="6" fill="url(#pcScreen)"/>
+  <g filter="url(#soft)">
+    <rect x="104" y="82" width="196" height="128" rx="8" fill="#ffffff" opacity="0.94"/>
+    <rect x="248" y="120" width="176" height="112" rx="8" fill="#fbfbfb" opacity="0.96"/>
+  </g>
+  <rect x="116" y="96" width="70" height="8" rx="4" fill="#0078D4" opacity="0.55"/>
+  <rect x="116" y="114" width="120" height="6" rx="3" fill="#c8c8c8"/>
+  <rect x="116" y="128" width="96" height="6" rx="3" fill="#c8c8c8"/>
+  <rect x="260" y="134" width="60" height="8" rx="4" fill="#0078D4" opacity="0.55"/>
+  <rect x="260" y="152" width="110" height="6" rx="3" fill="#c8c8c8"/>
+  <!-- taskbar -->
+  <path d="M73 277 H487 V291 a6 6 0 0 1 -6 6 H79 a6 6 0 0 1 -6 -6 Z" fill="#f3f3f3" opacity="0.88"/>
+  <rect x="256" y="281" width="12" height="12" rx="3" fill="#0078D4"/>
+  <rect x="274" y="281" width="12" height="12" rx="3" fill="#8a8a8a" opacity="0.7"/>
+  <rect x="292" y="281" width="12" height="12" rx="3" fill="#8a8a8a" opacity="0.7"/>
+  <!-- keyboard and mouse -->
+  <rect x="140" y="372" width="250" height="28" rx="6" fill="#ffffff" stroke="#d1d1d1" stroke-width="1.5" filter="url(#soft)"/>
+  <rect x="420" y="368" width="24" height="36" rx="12" fill="#ffffff" stroke="#d1d1d1" stroke-width="1.5" filter="url(#soft)"/>
+
+  <!-- Android tablet -->
+  <rect x="560" y="80" width="340" height="220" rx="18" fill="#202020" filter="url(#elev)"/>
+  <rect x="573" y="93" width="314" height="194" rx="8" fill="url(#tabScreen)"/>
+  <rect x="600" y="114" width="124" height="56" rx="16" fill="#ffffff" opacity="0.9" filter="url(#soft)"/>
+  <rect x="614" y="129" width="58" height="10" rx="5" fill="#1FA463"/>
+  <rect x="614" y="147" width="92" height="8" rx="4" fill="#1FA463" opacity="0.4"/>
+  <g fill="#ffffff" opacity="0.92">
+    <circle cx="662" cy="256" r="11"/><circle cx="700" cy="256" r="11"/><circle cx="738" cy="256" r="11"/>
+    <circle cx="776" cy="256" r="11"/><circle cx="814" cy="256" r="11"/>
+  </g>
+
+  <!-- the two edges that belong together -->
+  <rect x="479" y="53" width="8" height="224" fill="#ffffff" opacity="0.8" filter="url(#glow)"/>
+  <rect x="483" y="53" width="4" height="224" fill="#ffffff"/>
+  <rect x="573" y="101" width="8" height="178" fill="#ffffff" opacity="0.8" filter="url(#glow)"/>
+  <rect x="573" y="101" width="4" height="178" fill="#ffffff"/>
+
+  <!-- pointer path: same relative height on both screens (50 %) -->
+  <path d="M398 256 C 432 244, 458 196, 482 175" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" filter="url(#soft)"/>
+  <path d="M492 176 L 568 189" fill="none" stroke="url(#bridge)" stroke-width="3.5" stroke-dasharray="2 8" stroke-linecap="round"/>
+  <path d="M580 190 C 615 192, 640 195, 672 198" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" marker-end="url(#arrowWhite)" filter="url(#soft)"/>
+  <use href="#cursor" x="384" y="246" opacity="0.6"/>
+  <use href="#cursor" x="692" y="194" filter="url(#soft)"/>
+
+  <!-- way back -->
+  <path d="M640 236 C 612 246, 594 250, 582 250" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+  <path d="M568 249 L 498 239" fill="none" stroke="#0078D4" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round" marker-end="url(#arrowBlue)"/>
+
+  <!-- step badges on the picture -->
+  <g filter="url(#soft)">
+    <circle cx="456" cy="140" r="13" fill="#ffffff"/>
+    <circle cx="752" cy="190" r="13" fill="#ffffff"/>
+    <circle cx="532" cy="274" r="13" fill="#ffffff"/>
+  </g>
+  <text x="456" y="145" class="num" style="fill:#0078D4">1</text>
+  <text x="752" y="195" class="num" style="fill:#107C41">2</text>
+  <text x="532" y="279" class="num" style="fill:#616161">3</text>
+
+  <!-- device labels -->
+  <text class="label" x="280" y="28" text-anchor="middle">Windows PC</text>
+  <text class="label" x="730" y="68" text-anchor="middle">Android tablet</text>
+  <text class="label" x="730" y="324" text-anchor="middle">no app needed on the device</text>
+  <text class="label" x="292" y="424" text-anchor="middle">one mouse and keyboard for both</text>
+
+  <!-- legend -->
+  <circle cx="74" cy="463" r="12" fill="#0078D4"/><text x="74" y="468" class="num">1</text>
+  <text class="title" x="96" y="460">Push past the edge</text>
+  <text class="body" x="96" y="480">at the side where the tablet stands</text>
+
+  <circle cx="384" cy="463" r="12" fill="#3DDC84"/><text x="384" y="468" class="num" style="fill:#0b3d22">2</text>
+  <text class="title" x="406" y="460">Keep working on the tablet</text>
+  <text class="body" x="406" y="480">pointer and typing go to Android</text>
+
+  <circle cx="684" cy="463" r="12" fill="#616161"/><text x="684" y="468" class="num">3</text>
+  <text class="title" x="706" y="460">Come back</text>
+  <text class="body" x="706" y="480">via the edge facing the PC, same height</text>
+</svg>

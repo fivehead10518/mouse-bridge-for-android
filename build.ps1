@@ -38,6 +38,7 @@ Copy-Item (Join-Path $src 'app\*') $app -Recurse
 foreach ($f in $thirdParty) { Copy-Item (Join-Path $ScrcpyDir $f) $app }
 Copy-Item (Join-Path $src 'README.md'), (Join-Path $src 'THIRD-PARTY-NOTICES.txt'), (Join-Path $src 'LICENSE') $stage
 Copy-Item (Join-Path $src 'licenses') $stage -Recurse
+Copy-Item (Join-Path $src 'docs') $stage -Recurse            # pictures used by README.md
 
 # Compile Setup.exe (also installed as Uninstall.exe)
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

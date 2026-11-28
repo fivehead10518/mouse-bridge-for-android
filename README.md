@@ -4,6 +4,10 @@ Use the mouse and keyboard of your Windows PC seamlessly on an Android device â€
 another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
 back to the edge and it is on Windows again, at the same height.
 
+<p align="center">
+  <img src="docs/how-it-works.svg" width="860" alt="A Windows PC monitor with an Android tablet next to it: the mouse pointer is pushed past the monitor edge, continues on the tablet at the same height, and comes back the same way.">
+</p>
+
 ## Requirements
 
 - Windows 10 or 11 (64-bit)
