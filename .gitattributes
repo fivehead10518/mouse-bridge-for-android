@@ -1,0 +1,3 @@
+# Keep every file byte-for-byte as committed (no line-ending conversion on checkout), so the package built by
+# GitHub Actions is identical to the tested one.
+* -text
