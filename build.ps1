@@ -51,11 +51,14 @@ $zip = Join-Path (Resolve-Path $OutDir) "MouseBridgeForAndroid-$version.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $za = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
-try {
-  foreach ($file in Get-ChildItem $stageRoot -Recurse -File) {
-    $name = $file.FullName.Substring($stageRoot.Length + 1).Replace('\', '/')
-    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $file.FullName, $name, [IO.Compression.CompressionLevel]::Optimal)
+# Entry names are built from the folder names, not by cutting the temp path: on GitHub runners TEMP is a short
+# 8.3 path (RUNNER~1) while listings return the long path, which shifted the names ("ge/MouseBridgeForAndroid-...").
+function Add-Folder([string]$dir, [string]$prefix) {
+  foreach ($f in Get-ChildItem -LiteralPath $dir -File) {
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $f.FullName, $prefix + $f.Name, [IO.Compression.CompressionLevel]::Optimal)
   }
-} finally { $za.Dispose() }
+  foreach ($d in Get-ChildItem -LiteralPath $dir -Directory) { Add-Folder $d.FullName ($prefix + $d.Name + '/') }
+}
+try { Add-Folder $stageRoot '' } finally { $za.Dispose() }
 Remove-Item -Recurse -Force $work
 Write-Host "Done: $zip"
