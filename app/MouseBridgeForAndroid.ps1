@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.3 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.4 -PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
@@ -15,6 +15,8 @@
 #    Win+A -> Benachrichtigungen, Win+D -> Startbildschirm. Medien-, Lautstaerke-, Rechner- und
 #    Druck-Taste wirken ebenfalls auf dem Geraet. (Helligkeitstasten sind fuer Programme nicht sichtbar.)
 #  - Optional: Rand-Anzeige in MouseBridgeForAndroid-EdgeBar.cs (Datei loeschen = Anzeige aus).
+#  - Optional: Geraet entsperrt halten, solange es in Bluetooth-Reichweite des PCs ist, in
+#    MouseBridgeForAndroid-KeepUnlocked.ps1 (Datei loeschen = aus).
 #
 # Technik:
 #  - scrcpy (ohne Video) simuliert eine echte HID-Maus/Tastatur (UHID) auf dem Geraet.
@@ -1491,6 +1493,19 @@ Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -Language CS
 [MouseBridgeForAndroid]::NotifFile = $notifFile
 [MouseBridgeForAndroid]::BeatFile  = $beatFile
 [MouseBridgeForAndroid]::WakeFile  = $wakeFile
+# Optional: Geraet entsperrt halten, solange es in Bluetooth-Reichweite ist ("Erweitertes Entsperren" mit dem PC als
+# vertrauenswuerdigem Geraet). Liegt MouseBridgeForAndroid-KeepUnlocked.ps1 daneben, laeuft es im Hintergrund mit
+# und endet mit der Bridge (Datei loeschen = aus). Details in der Datei.
+$keepUnlocked = $null
+$keepFile = Join-Path $dir 'MouseBridgeForAndroid-KeepUnlocked.ps1'
+if (Test-Path $keepFile) {
+    try {
+        $keepUnlocked = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -PassThru `
+            -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$keepFile`" -ParentPid $PID"
+    } catch { }
+}
+
 [System.Threading.Thread]::CurrentThread.Priority = 'AboveNormal'
 [MouseBridgeForAndroid]::Run()
+if ($keepUnlocked -and -not $keepUnlocked.HasExited) { try { $keepUnlocked.Kill() } catch { } }
 $mutex.ReleaseMutex()
