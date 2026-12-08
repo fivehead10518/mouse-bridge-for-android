@@ -1,4 +1,4 @@
-# Mouse Bridge for Android 1.0.3
+# Mouse Bridge for Android 1.0.4
 
 Use the mouse and keyboard of your Windows PC seamlessly on an Android device – tablet or phone – as if it were
 another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
@@ -75,6 +75,14 @@ Later you can open the wizard from the icon in the notification area of the task
 - If the device is locked, Android turns off the lock screen after about 10 seconds even while the mouse moves
   on it – simply type the PIN on the PC keyboard.
 - When the PC runs on battery, switching can be a little slower (Windows throttles the processor then).
+- **No PIN while the device is near the PC (optional):** Android's *Extend Unlock* keeps a device unlocked while
+  a trusted Bluetooth device is connected. Set it up once: pair the device with the PC via Bluetooth, then on the
+  device add the PC under *Settings → Security & privacy → More security & privacy → Extend Unlock → Trusted
+  devices*. The bridge then keeps the Bluetooth link to the device in use (it holds the device's file-transfer
+  channel open without sending anything), so Android does not drop it after a few seconds. After a restart of
+  the device, and after 4 hours, Android asks for the PIN again. Off: delete
+  `MouseBridgeForAndroid-KeepUnlocked.ps1` in the program folder. Anyone who picks up the device while it is
+  near the PC can use it – only use this where that is fine for you.
 
 ## Security and privacy
 
@@ -82,7 +90,8 @@ Later you can open the wizard from the icon in the notification area of the task
   if you no longer use the bridge, turn off Wireless debugging and the developer options again.
 - No data is sent to the internet. Everything runs locally between the PC and the Android device.
 - Only this is stored: the paired device (serial number, model name) and one measured value in
-  `%APPDATA%\MouseBridgeForAndroid\settings.ini`, the last address and a log in `%LOCALAPPDATA%\MouseBridgeForAndroid\`.
+  `%APPDATA%\MouseBridgeForAndroid\settings.ini`, the last address and a log in `%LOCALAPPDATA%\MouseBridgeForAndroid\`
+  (`keep-unlocked.log`: when the Bluetooth link to the device was held or lost).
 
 ## Troubleshooting
 
