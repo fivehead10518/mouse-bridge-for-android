@@ -29,7 +29,8 @@
 #    (je nach Geraet verschieden), und merkt sich den Wert.
 #
 # Auf dem Geraet schaltet die Bridge die Mausbeschleunigung aus (mouse_pointer_acceleration_enabled = 0),
-# sonst waere die mitgerechnete Zeigerposition ungenau.
+# sonst waere die mitgerechnete Zeigerposition ungenau. Ausserdem "Bildschirmtastatur bei physischer Tastatur
+# anzeigen" aus (show_ime_with_hard_keyboard = 0), damit beim Tippen per PC-Tastatur keine Bildschirmtastatur aufgeht.
 
 $dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dataDir = Join-Path $env:LOCALAPPDATA 'MouseBridgeForAndroid'          # Log, zuletzt bekannte Adresse
@@ -203,6 +204,16 @@ public static class MouseBridgeForAndroid {
   }
   static void Move(int dx, int dy) { Interlocked.Increment(ref ownSeq); Send(dx, dy, 0x0001); }   // eigene Bewegung (zaehlt fuer "Pruefen")
   static void Click() { Send(0, 0, 0x0002); Send(0, 0, 0x0004); }
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  // Gboard blendet die Bildschirmtastatur erst aus, wenn von einer Hardware-Tastatur eine Taste kommt. Darum beim
+  // Wechsel aufs Geraet einmal Umschalt antippen (geht ueber scrcpy als UHID-Taste ans Geraet, bewirkt dort nichts) -
+  // aber nur, wenn scrcpy vorne ist und gerade keine Umschalt-/Strg-/Alt-Taste gehalten wird.
+  static void AnnounceKeyboard() {
+    if (GetForegroundWindow() != hwnd) return;
+    foreach (int vk in new int[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }) if ((GetAsyncKeyState(vk) & 0x8000) != 0) return;
+    keybd_event(0xA0, 0x2A, 0, (UIntPtr)Magic);
+    keybd_event(0xA0, 0x2A, 0x0002, (UIntPtr)Magic);
+  }
   // scrcpy (SDL) haelt die Maus im Einfang-Modus auf einem 1x1-Pixel-Bereich fest
   static bool Captured() { RECT r; return GetClipCursor(out r) && (r.R - r.L) <= 2 && (r.B - r.T) <= 2; }
   static bool ButtonsDown() { return (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0; }
@@ -942,11 +953,29 @@ public static class MouseBridgeForAndroid {
     SetLayeredWindowAttributes(hwnd, 0, 1, 2);
     ShowWindow(hwnd, 4);
     Park();
+    HideOnScreenKeyboard(Serial);
     // Ein neu gestartetes scrcpy-Fenster nimmt sich gern den Vordergrund - dann bekaeme es alle Mausbewegungen
     // und schickte sie parallel ans Geraet. Vordergrund sofort zurueckgeben.
     if (fgBefore != IntPtr.Zero && fgBefore != hwnd && IsWindow(fgBefore)) lastOtherFg = fgBefore;
     KeepScrcpyInBackground();
     return true;
+  }
+
+  // Die PC-Tastatur ist fuer das Geraet eine echte Hardware-Tastatur (UHID). Damit beim Tippen nicht zusaetzlich
+  // die Bildschirmtastatur aufgeht: "Bildschirmtastatur bei physischer Tastatur anzeigen" aus (wirkt nur, solange
+  // eine Hardware-Tastatur verbunden ist) und die Tastatur-App einmal neu starten - Gboard merkt sich sonst den
+  // Zustand von vor dem Verbinden und zeigt weiter die volle Tastatur. Android startet sie beim naechsten Textfeld neu.
+  static void HideOnScreenKeyboard(string t) {
+    ThreadPool.QueueUserWorkItem(delegate {
+      Thread.Sleep(500);                            // UHID-Tastatur ist kurz nach dem Fenster angemeldet
+      string v = RunAdb("-s " + t + " shell settings get secure show_ime_with_hard_keyboard", 5000).Trim();
+      if (v != "0") {
+        RunAdb("-s " + t + " shell settings put secure show_ime_with_hard_keyboard 0", 5000);
+        Log(L("Bildschirmtastatur bei Hardware-Tastatur auf dem Geraet ausgeschaltet", "On-screen keyboard while a hardware keyboard is connected turned off on the device"));
+      }
+      Match ime = Regex.Match(RunAdb("-s " + t + " shell settings get secure default_input_method", 5000), @"^\s*([\w.]+)/");
+      if (ime.Success) RunAdb("-s " + t + " shell am force-stop " + ime.Groups[1].Value, 5000);
+    });
   }
 
   // Solange die Maus auf Windows ist, darf das scrcpy-Fenster nie im Vordergrund sein
@@ -1044,6 +1073,7 @@ public static class MouseBridgeForAndroid {
     PositionPointer(frac);
     lock (lk) { armedTab = false; returnReq = false; tracking = true; }
     onTablet = true;
+    AnnounceKeyboard();
     Log(string.Format(CultureInfo.InvariantCulture, L("-> Geraet ({6}, {0:P0} Hoehe, Drehung {3}, {4}x{5}) in {1:F0} ms (eingefangen nach {2:F0} ms){7}", "-> device ({6}, {0:P0} height, rotation {3}, {4}x{5}) in {1:F0} ms (captured after {2:F0} ms){7}"), frac, Ms(t0), capMs, entryRotation, lw, lh, SideName(s), clickedToCapture ? L(" - per Klick", " - by click") : ""));
     // Der Herzschlag liest die Drehung nur 1x pro Sekunde. Wurde das Geraet kurz vorher gedreht, waere sie hier
     // noch alt -> sofort frisch nachfragen; weicht sie ab, setzt die Hauptschleife den Zeiger neu (~0,1 s).

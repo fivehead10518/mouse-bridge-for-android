@@ -69,6 +69,10 @@ Later you can open the wizard from the icon in the notification area of the task
 ## Good to know
 
 - The bridge turns off **mouse acceleration** on the Android device (needed for an exact return).
+- It also turns off *Show on-screen keyboard while physical keyboard is active* on the device, so the on-screen
+  keyboard stays hidden while you type with the PC keyboard (when no hardware keyboard is connected, the
+  on-screen keyboard works as usual). After connecting it restarts the keyboard app once, which Android does
+  in the background.
 - If one monitor is only partly next to another, Windows moves the pointer to the neighbouring monitor along
   the free part of the edge. To switch there: turn off *Settings → System → Display → Multiple displays →
   "Ease cursor movement between displays"*.
