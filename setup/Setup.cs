@@ -22,9 +22,9 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Mouse Bridge for Android Setup")]
 [assembly: AssemblyProduct("Mouse Bridge for Android")]
-[assembly: AssemblyVersion("1.0.4.0")]
-[assembly: AssemblyFileVersion("1.0.4.0")]
-[assembly: AssemblyInformationalVersion("1.0.4")]
+[assembly: AssemblyVersion("1.0.5.0")]
+[assembly: AssemblyFileVersion("1.0.5.0")]
+[assembly: AssemblyInformationalVersion("1.0.5")]
 
 static class Setup {
   internal const string Name = "Mouse Bridge for Android", AppId = "MouseBridgeForAndroid";
@@ -182,7 +182,7 @@ static class Setup {
     return null;
   }
 
-  static string Version(string dir) { try { return File.ReadAllText(Path.Combine(dir, "VERSION.txt")).Trim(); } catch { return "1.0.4"; } }
+  static string Version(string dir) { try { return File.ReadAllText(Path.Combine(dir, "VERSION.txt")).Trim(); } catch { return "1.0.5"; } }
 
   // ---- Vorgaenger: bis 1.0.3 hiess das Programm "Android Mouse Bridge" (Ordner/Kennung AndroidMouseBridge) ----
   const string OldName = "Android" + " Mouse Bridge", OldId = "Android" + "MouseBridge", OldScript = OldId + ".ps1";
@@ -215,7 +215,7 @@ static class Setup {
       MigrateOld();
       StopBridge();
       Directory.CreateDirectory(InstallDir);
-      CopyDir(SrcDir, InstallDir);
+      InstallProgramFiles();
       foreach (string doc in new string[] { "README.md", "THIRD-PARTY-NOTICES.txt" }) {
         string p = Path.Combine(SetupDir, doc); if (File.Exists(p)) CopyFile(p, Path.Combine(InstallDir, doc));
       }
@@ -292,6 +292,28 @@ static class Setup {
 
   static void StartBridge() {
     try { Process.Start(new ProcessStartInfo(Path.Combine(SystemDir, "wscript.exe"), "\"" + Path.Combine(InstallDir, "MouseBridgeForAndroid.vbs") + "\"") { UseShellExecute = false }); } catch { }
+  }
+
+  // Programmdateien: app\ (x64-Ausgabe von scrcpy) in den Programmordner; auf Windows on ARM (z. B. Snapdragon X)
+  // danach die ARM64-Ausgabe aus app\arm64\ darueber - nativ statt emuliert. Der Programmordner bleibt flach
+  // (kein arm64-Unterordner). Dateien frueherer scrcpy-Versionen (bis 1.0.4: scrcpy 3.3.4 mit SDL2) werden entfernt.
+  static readonly string[] ObsoleteFiles = { "SDL2.dll", "avcodec-61.dll", "avformat-61.dll", "avutil-59.dll", "swresample-5.dll", "icon.png" };
+  static void InstallProgramFiles() {
+    foreach (string f in Directory.GetFiles(SrcDir)) CopyFile(f, Path.Combine(InstallDir, Path.GetFileName(f)));
+    foreach (string d in Directory.GetDirectories(SrcDir))
+      if (!string.Equals(Path.GetFileName(d), "arm64", StringComparison.OrdinalIgnoreCase)) CopyDir(d, Path.Combine(InstallDir, Path.GetFileName(d)));
+    string arm = Path.Combine(SrcDir, "arm64");
+    if (IsArm64() && Directory.Exists(arm))
+      foreach (string f in Directory.GetFiles(arm)) CopyFile(f, Path.Combine(InstallDir, Path.GetFileName(f)));
+    foreach (string f in ObsoleteFiles) TryDelete(Path.Combine(InstallDir, f));
+  }
+  [DllImport("kernel32.dll")] static extern bool IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
+  // Windows on ARM? IsWow64Process2 meldet die echte Prozessorarchitektur, auch wenn Setup selbst emuliert laeuft
+  // (ab Windows 10 1709; sonst Umgebungsvariable). Im Zweifel x64 - das laeuft auch auf ARM (emuliert).
+  internal static bool IsArm64() {
+    try { ushort pm, nm; if (IsWow64Process2(Process.GetCurrentProcess().Handle, out pm, out nm)) return nm == 0xAA64; } catch { }
+    string a = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432") ?? Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE");
+    return string.Equals(a, "ARM64", StringComparison.OrdinalIgnoreCase);
   }
 
   static void CopyDir(string src, string dst) {
