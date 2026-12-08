@@ -1,10 +1,15 @@
 # Mouse Bridge for Android - builds the distribution ZIP from source.
-#   powershell -ExecutionPolicy Bypass -File build.ps1 [-ScrcpyDir <unpacked scrcpy-win64-v3.3.4>] [-OutDir <folder>]
-# Without -ScrcpyDir the official scrcpy 3.3.4 release is downloaded from GitHub and its SHA-256 is verified.
+#   powershell -ExecutionPolicy Bypass -File build.ps1 [-ScrcpyDir <unpacked scrcpy-win64-v5.0.1>]
+#                                                     [-ScrcpyArm64Dir <unpacked scrcpy-winarm64-v5.0.1>] [-OutDir <folder>]
+# Without -ScrcpyDir / -ScrcpyArm64Dir the official scrcpy 5.0.1 releases (win64 and winarm64) are downloaded from
+# GitHub and their SHA-256 is verified.
 # Output: <OutDir>\MouseBridgeForAndroid-<version>.zip (default OutDir: ..\publish; version from app\VERSION.txt)
+# The package holds the x64 files in app\ and the ARM64 builds of the files that differ in app\arm64\; Setup.exe
+# installs the ARM64 ones on Windows on ARM (native instead of emulated).
 # Needs only Windows with .NET Framework 4.8 (includes csc.exe) - no Visual Studio, no .NET SDK.
 param(
   [string]$ScrcpyDir,
+  [string]$ScrcpyArm64Dir,
   [string]$OutDir = (Join-Path $PSScriptRoot '..\publish')
 )
 $ErrorActionPreference = 'Stop'
@@ -13,29 +18,42 @@ $version = (Get-Content (Join-Path $src 'app\VERSION.txt') -Raw).Trim()
 $work = Join-Path $env:TEMP "mbfa-build-$version"; if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory -Force $work | Out-Null
 
-# Unmodified files from the official scrcpy package (licenses: THIRD-PARTY-NOTICES.txt, licenses\)
-$scrcpyUrl = 'https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-win64-v3.3.4.zip'
-$scrcpySha = 'D8A155B7C180B7CA4CDADD40712B8750B63F3AAB48CB5B8A2A39AC2D0D4C5D38'
-if (-not $ScrcpyDir) {
-  $zipIn = Join-Path $work 'scrcpy.zip'
-  Write-Host "Downloading $scrcpyUrl"
+# Unmodified files from the official scrcpy packages (licenses: THIRD-PARTY-NOTICES.txt, licenses\)
+$scrcpyVersion = '5.0.1'
+$scrcpyPackages = @{
+  win64    = 'B12A2C4EE8BE317422451FC7DCF8EE20A71B5EA7EF9AD73DDD825A25316227A5'
+  winarm64 = '16C3FC2068DF64946F670E3504B4752073EBAE47A416A45B46E79A5AB19C689B'
+}
+function Get-Scrcpy([string]$flavor) {
+  $name = "scrcpy-$flavor-v$scrcpyVersion"
+  $url = "https://github.com/Genymobile/scrcpy/releases/download/v$scrcpyVersion/$name.zip"
+  $zipIn = Join-Path $work "$name.zip"
+  Write-Host "Downloading $url"
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  Invoke-WebRequest $scrcpyUrl -OutFile $zipIn -UseBasicParsing
+  Invoke-WebRequest $url -OutFile $zipIn -UseBasicParsing
   $sha = (Get-FileHash $zipIn -Algorithm SHA256).Hash
-  if ($sha -ne $scrcpySha) { throw "scrcpy download has an unexpected SHA-256 ($sha)" }
-  Expand-Archive $zipIn (Join-Path $work 'scrcpy')
-  $ScrcpyDir = Join-Path $work 'scrcpy\scrcpy-win64-v3.3.4'
+  if ($sha -ne $scrcpyPackages[$flavor]) { throw "$name.zip has an unexpected SHA-256 ($sha)" }
+  Expand-Archive $zipIn (Join-Path $work $flavor)
+  return (Join-Path $work "$flavor\$name")
 }
-$thirdParty = 'scrcpy.exe', 'scrcpy-server', 'icon.png', 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'SDL2.dll',
-              'avcodec-61.dll', 'avformat-61.dll', 'avutil-59.dll', 'swresample-5.dll', 'libusb-1.0.dll'
+if (-not $ScrcpyDir) { $ScrcpyDir = Get-Scrcpy 'win64' }
+if (-not $ScrcpyArm64Dir) { $ScrcpyArm64Dir = Get-Scrcpy 'winarm64' }
+# scrcpy.png: scrcpy loads it as window icon; disconnected.png: shown briefly when the connection is lost
+$thirdParty = 'scrcpy.exe', 'scrcpy-server', 'scrcpy.png', 'disconnected.png', 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll',
+              'SDL3.dll', 'avcodec-63.dll', 'avformat-63.dll', 'avutil-61.dll', 'swresample-7.dll', 'libusb-1.0.dll'
+# Files that have a native ARM64 build (adb and the rest are identical in both packages)
+$arm64Files = 'scrcpy.exe', 'SDL3.dll', 'avcodec-63.dll', 'avformat-63.dll', 'avutil-61.dll', 'swresample-7.dll', 'libusb-1.0.dll'
 foreach ($f in $thirdParty) { if (-not (Test-Path (Join-Path $ScrcpyDir $f))) { throw "Missing $f in $ScrcpyDir" } }
+foreach ($f in $arm64Files) { if (-not (Test-Path (Join-Path $ScrcpyArm64Dir $f))) { throw "Missing $f in $ScrcpyArm64Dir" } }
 
 # Assemble the package
 $stageRoot = Join-Path $work 'stage'; $stage = Join-Path $stageRoot "MouseBridgeForAndroid-$version"; $app = Join-Path $stage 'app'
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item (Join-Path $src 'app\*') $app -Recurse
 foreach ($f in $thirdParty) { Copy-Item (Join-Path $ScrcpyDir $f) $app }
+New-Item -ItemType Directory -Force (Join-Path $app 'arm64') | Out-Null
+foreach ($f in $arm64Files) { Copy-Item (Join-Path $ScrcpyArm64Dir $f) (Join-Path $app 'arm64') }
 Copy-Item (Join-Path $src 'README.md'), (Join-Path $src 'THIRD-PARTY-NOTICES.txt'), (Join-Path $src 'LICENSE') $stage
 Copy-Item (Join-Path $src 'licenses') $stage -Recurse
 Copy-Item (Join-Path $src 'docs') $stage -Recurse            # pictures used by README.md

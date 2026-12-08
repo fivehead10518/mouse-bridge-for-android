@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.4 -PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.5 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
@@ -145,8 +145,10 @@ public static class MouseBridgeForAndroid {
   static string SettingsFile { get { return Path.Combine(CfgDir, "settings.ini"); } }
 
   // ================= Einstellungen pro Benutzer (settings.ini) =================
-  // Serial = gekoppeltes Geraet (ro.serialno), Model = Anzeigename, Gain = eingemessene Geraetepixel pro Maus-Count
+  // Serial = gekoppeltes Geraet (ro.serialno), Model = Anzeigename, Gain = eingemessene Geraetepixel pro Maus-Count,
+  // GainScrcpy = scrcpy-Version, mit der eingemessen wurde
   static bool gainCalibrated;
+  static string gainScrcpy = "", scrcpyVersion = "";
   static void LoadSettings() {
     Dictionary<string, string> d = new Dictionary<string, string>();
     try { foreach (string l in File.ReadAllLines(SettingsFile)) { int i = l.IndexOf('='); if (i > 0 && !l.StartsWith(";")) d[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); } } catch { }
@@ -155,14 +157,32 @@ public static class MouseBridgeForAndroid {
     TabletModel = d.TryGetValue("Model", out v) ? v : "";
     gainCalibrated = d.TryGetValue("Gain", out v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out g) && g > 0.5 && g < 10;
     Gain = gainCalibrated ? double.Parse(v, CultureInfo.InvariantCulture) : DefaultGain;
+    gainScrcpy = d.TryGetValue("GainScrcpy", out v) ? v : "";
   }
   static void SaveSettings() {
     try {
       File.WriteAllLines(SettingsFile, new string[] {
         L("; Mouse Bridge for Android - wird vom Programm geschrieben", "; Mouse Bridge for Android - written by the program"),
         "Serial=" + TabletSerial, "Model=" + TabletModel,
-        "Gain=" + (gainCalibrated ? Gain.ToString("0.0000", CultureInfo.InvariantCulture) : "") });
+        "Gain=" + (gainCalibrated ? Gain.ToString("0.0000", CultureInfo.InvariantCulture) : ""),
+        "GainScrcpy=" + (gainCalibrated ? gainScrcpy : "") });
     } catch (Exception ex) { Log(L("Einstellungen nicht gespeichert: ", "Settings not saved: ") + ex.Message); }
+  }
+  // scrcpy meldet beim Start seine Version ("scrcpy 5.0.1 <https://...>"). Der eingemessene Faktor gilt nur fuer die
+  // scrcpy-Version, mit der er gemessen wurde: scrcpy 5 (SDL3) uebertraegt relative Mausbewegungen etwas anders als
+  // scrcpy 3 (gemessen ~5 % kuerzer) - mit dem alten Wert stand der Zeiger nach jedem Wechsel daneben und musste
+  // nachgeschoben werden. Nach einem scrcpy-Update daher beim naechsten Wechsel neu einmessen.
+  static void NoteScrcpyVersion(string line) {
+    Match m = Regex.Match(line, @"^scrcpy (\d+(?:\.\d+)+)\b");
+    if (!m.Success) return;
+    scrcpyVersion = m.Groups[1].Value;
+    lock (lk) {
+      if (!gainCalibrated || gainScrcpy == scrcpyVersion) return;
+      gainCalibrated = false; Gain = DefaultGain; calStep = 0;
+    }
+    SaveSettings();
+    Log(L("Neue scrcpy-Version ", "New scrcpy version ") + scrcpyVersion + (gainScrcpy.Length > 0 ? L(" (eingemessen mit ", " (calibrated with ") + gainScrcpy + ")" : "") +
+        L(" - Geraet wird beim naechsten Wechsel neu eingemessen", " - the device will be calibrated again on the next switch"));
   }
 
   // ================= Win32 =================
@@ -623,7 +643,7 @@ public static class MouseBridgeForAndroid {
               bool ok = calG1 > 0.5 && calG1 < CalMaxGain && g2 > 0.5 && g2 < CalMaxGain && Math.Abs(calG1 - g2) <= CalAgree * g
                         && Math.Abs(calX1 - calX0) <= 3 && Math.Abs(lx - calX0) <= 3;
               if (ok) {
-                Gain = g; gainCalibrated = true; SaveSettings();
+                Gain = g; gainCalibrated = true; gainScrcpy = scrcpyVersion; SaveSettings();
                 Log(string.Format(CultureInfo.InvariantCulture, L("Geraet eingemessen: {0:F3} Pixel pro Maus-Count (hin {1:F3}, zurueck {2:F3}; Startwert war {3:F3})", "Device calibrated: {0:F3} pixels per mouse count (forth {1:F3}, back {2:F3}; default was {3:F3})"), g, calG1, g2, DefaultGain));
               } else Log(string.Format(CultureInfo.InvariantCulture, L("Einmessen verworfen (hin {0:F3}, zurueck {1:F3}) - neuer Versuch beim naechsten Ruhen", "Calibration discarded (forth {0:F3}, back {1:F3}) - retrying the next time the mouse rests"), calG1, g2));
               return;
@@ -941,12 +961,16 @@ public static class MouseBridgeForAndroid {
     psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
     scr = Process.Start(psi);
     NoThrottling(scr.Handle);                     // scrcpy faengt die Maus ein - auch im Akkubetrieb ohne Drosselung
-    DataReceivedEventHandler h = delegate(object s, DataReceivedEventArgs e) { if (e.Data != null && e.Data.IndexOf("INFO", StringComparison.Ordinal) < 0) Log("scrcpy: " + e.Data); };
+    DataReceivedEventHandler h = delegate(object s, DataReceivedEventArgs e) {
+      if (e.Data == null) return;
+      NoteScrcpyVersion(e.Data);
+      if (e.Data.IndexOf("INFO", StringComparison.Ordinal) < 0) Log("scrcpy: " + e.Data);
+    };
     scr.OutputDataReceived += h; scr.ErrorDataReceived += h;
     scr.BeginOutputReadLine(); scr.BeginErrorReadLine();
     for (int i = 0; i < 150 && !scr.HasExited && (hwnd = FindWindow(null, Title)) == IntPtr.Zero; i++) Thread.Sleep(100);
     if (hwnd == IntPtr.Zero) { Log(L("scrcpy-Fenster nicht gefunden", "scrcpy window not found")); return false; }
-    scrcpyDpi = PrimaryDpi(); scrcpyRestartPending = false;
+    scrcpyDpi = PrimaryDpi(); scrcpyRestartPending = false; scrcpyFresh = true;
     // Unsichtbar (Alpha 1), nicht in Taskleiste/Alt+Tab
     ShowWindow(hwnd, 0);
     SetWindowLong(hwnd, -20, (GetWindowLong(hwnd, -20) | 0x80 | 0x80000) & ~0x40000);
@@ -1033,7 +1057,14 @@ public static class MouseBridgeForAndroid {
   static long settleStartMs;
   static void BeginSettling() { lock (lk) { settling = true; settleFixes = 0; stableCandidate = null; calStep = 0; settleStartMs = clock.ElapsedMilliseconds; } }
 
-  const int FocusCaptureMs = 40;      // so lange auf das Einfangen durch Aktivieren warten, bevor doch geklickt wird
+  // Einfangen: scrcpy 5 (SDL3) faengt die Maus durch blosses Aktivieren nur beim ersten Mal nach seinem Start ein; danach
+  // braucht es einen Klick ins Fenster. Diesen Klick verbraucht scrcpy selbst zum Einfangen - er kommt nicht am Geraet an
+  // (gemessen: 0 Klick-Ereignisse in 8 Wechseln; eingefangen 15-29 ms nach dem Klick). Ein Klick bei SCHON eingefangener
+  // Maus ginge dagegen ans Geraet. Darum: beim ersten Wechsel nach dem scrcpy-Start FocusCaptureMs auf das Einfangen
+  // durch Aktivieren warten, danach nur kurz (FocusCheckMs) nachsehen und dann klicken. (Mit scrcpy 3.3.4/SDL2 fing
+  // schon das Aktivieren ein; das Warten von 40 ms bei jedem Wechsel kostete mit scrcpy 5 rund 100 ms pro Eintritt.)
+  const int FocusCaptureMs = 40, FocusCheckMs = 2;
+  static bool scrcpyFresh = true;     // seit dem scrcpy-Start noch nicht eingefangen
   static bool clickedToCapture;
   static void EnterTablet(int s, POINT p, Rectangle b) {
     long t0 = clock.ElapsedTicks;
@@ -1041,10 +1072,9 @@ public static class MouseBridgeForAndroid {
     double frac = ScreenFrac(b, p);
     prevFg = GetForegroundWindow();
     enterBounds = b; enterDevice = DeviceOf(b);
-    // unsichtbares scrcpy-Fenster um den Zeiger zentrieren und aktivieren -> scrcpy faengt die Maus beim Aktivieren
-    // ein. Der Zeiger bleibt dabei stehen (kein sichtbarer Ruecksprung vom Rand). Nur wenn das Aktivieren allein nicht
-    // reicht, dort anklicken: scrcpy reicht diesen Klick naemlich ans Geraet weiter (gemessen: bei jedem Eintritt ein
-    // Klick an der alten Zeigerstelle), er darf also nur die Ausnahme sein.
+    // unsichtbares scrcpy-Fenster um den Zeiger zentrieren, aktivieren und - wenn das allein nicht einfaengt - dort
+    // anklicken (siehe FocusCaptureMs). Der Zeiger bleibt dabei stehen (kein sichtbarer Ruecksprung vom Rand).
+    // Geklickt wird nur auf das scrcpy-Fenster und nur, solange die Maus noch nicht eingefangen ist.
     int cx = p.X;
     PlaceWindow(cx, p.Y);
     bool ok = false; clickedToCapture = false;
@@ -1053,11 +1083,13 @@ public static class MouseBridgeForAndroid {
       // nur klicken, wenn wirklich das scrcpy-Fenster unter dem Zeiger liegt - nie ein fremdes Fenster anklicken
       POINT cp; cp.X = cx; cp.Y = p.Y;
       if (GetAncestor(WindowFromPoint(cp), 2) != hwnd) { PlaceWindow(cx, p.Y); Thread.Sleep(2); continue; }
-      for (int i = 0; i < FocusCaptureMs && !(ok = Captured() && GetForegroundWindow() == hwnd); i++) Thread.Sleep(1);
+      int wait = scrcpyFresh ? FocusCaptureMs : FocusCheckMs;
+      for (int i = 0; i < wait && !(ok = Captured() && GetForegroundWindow() == hwnd); i++) Thread.Sleep(1);
       if (ok) break;
       Click(); clickedToCapture = true;
       for (int i = 0; i < 150 && !(ok = Captured() && GetForegroundWindow() == hwnd); i++) Thread.Sleep(1);
     }
+    if (ok) scrcpyFresh = false;
     if (!ok) {
       POINT cp; cp.X = cx; cp.Y = p.Y; IntPtr under = GetAncestor(WindowFromPoint(cp), 2);
       // nach einem Fehlversuch 1 s Pause (sonst Versuch alle 10 ms: Zeiger flackert, Log laeuft voll); pro Serie eine Zeile
@@ -1148,13 +1180,14 @@ public static class MouseBridgeForAndroid {
       Focus(hwnd); SetCursorPos(p.X, p.Y);
       POINT cp; cp.X = p.X; cp.Y = p.Y;
       if (GetAncestor(WindowFromPoint(cp), 2) != hwnd) { PlaceWindow(p.X, p.Y); Thread.Sleep(2); continue; }
-      for (int i = 0; i < FocusCaptureMs; i++) {                 // wie beim Eintritt: erst ohne Klick (der ginge ans Geraet)
-        if (Captured() && GetForegroundWindow() == hwnd) { lock (lk) { tracking = true; } return true; }
+      int wait = scrcpyFresh ? FocusCaptureMs : FocusCheckMs;  // wie beim Eintritt (siehe FocusCaptureMs)
+      for (int i = 0; i < wait; i++) {
+        if (Captured() && GetForegroundWindow() == hwnd) { scrcpyFresh = false; lock (lk) { tracking = true; } return true; }
         Thread.Sleep(1);
       }
       Click();
       for (int i = 0; i < 150; i++) {
-        if (Captured() && GetForegroundWindow() == hwnd) { lock (lk) { tracking = true; } return true; }
+        if (Captured() && GetForegroundWindow() == hwnd) { scrcpyFresh = false; lock (lk) { tracking = true; } return true; }
         Thread.Sleep(1);
       }
     }

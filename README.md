@@ -1,4 +1,4 @@
-# Mouse Bridge for Android 1.0.4
+# Mouse Bridge for Android 1.0.5
 
 Use the mouse and keyboard of your Windows PC seamlessly on an Android device – tablet or phone – as if it were
 another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
@@ -10,7 +10,7 @@ back to the edge and it is on Windows again, at the same height.
 
 ## Requirements
 
-- Windows 10 or 11 (64-bit)
+- Windows 10 or 11 (64-bit; on Windows on ARM such as Snapdragon X, the native ARM64 build of scrcpy is installed)
 - Android device with Android 11 or later (for "Wireless debugging"), on the same Wi-Fi network as the PC – or
   connected by USB cable
 - No administrator rights needed, no app on the Android device
@@ -121,5 +121,5 @@ affiliated with or endorsed by Google or Microsoft.
 ## Building from source
 
 See [BUILD.md](BUILD.md). In short: `powershell -ExecutionPolicy Bypass -File build.ps1` downloads the official
-scrcpy 3.3.4 package (checksum-verified), compiles `Setup.exe` and writes the distribution ZIP. Releases on GitHub are
+scrcpy 5.0.1 packages for x64 and ARM64 (checksum-verified), compiles `Setup.exe` and writes the distribution ZIP. Releases on GitHub are
 built the same way by GitHub Actions.
