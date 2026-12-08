@@ -34,11 +34,23 @@ jobs:
           name: package
           path: out/*.zip
 
+      # A release made by hand before this run (with the locally tested ZIP and its own notes) is kept as it is:
+      # its ZIP is not replaced. Only if it has no ZIP yet, the one built here is added.
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $tag = $env:GITHUB_REF_NAME
           $zip = (Get-ChildItem out\*.zip | Select-Object -First 1).FullName
-          gh release create $env:GITHUB_REF_NAME $zip --title "Mouse Bridge for Android $env:GITHUB_REF_NAME" --generate-notes
+          $existing = @(gh release list --limit 100 --json tagName --jq '.[].tagName') -contains $tag
+          if (-not $existing) {
+            gh release create $tag $zip --title "Mouse Bridge for Android $tag" --generate-notes
+          } elseif (@(gh release view $tag --json assets --jq '.assets[].name') -match '\.zip$') {
+            Write-Host "::notice::Release $tag already exists with a ZIP - left unchanged."
+          } else {
+            gh release upload $tag $zip
+            Write-Host "::notice::Release $tag already existed without a ZIP - added the one built here."
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
