@@ -1,4 +1,4 @@
-# Mouse Bridge for Android 1.0.5
+# Mouse Bridge for Android 1.0.6
 
 Use the mouse and keyboard of your Windows PC seamlessly on an Android device – tablet or phone – as if it were
 another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
@@ -74,6 +74,7 @@ Full notes and downloads: [Releases page](https://github.com/fivehead10518/mouse
 
 | Version | Date | Highlights |
 |---|---|---|
+| [1.0.6](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.6) | 2026-12-09 | adb 37.0.3 (newest Android Platform-Tools) |
 | [1.0.5](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.5) | 2026-12-09 | scrcpy 5.0.1; native ARM64 on Windows on ARM; pointer speed re-measured automatically after a scrcpy update; fast switching (28 ms in, 9 ms back) |
 | [1.0.4](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.4) | 2026-12-08 | Optional: device stays unlocked near the PC (Extend Unlock); no on-screen keyboard while typing from the PC |
 | 1.0.3 | 2026-11-28 | First public version (source only); faster reconnect after Wi-Fi loss, pointer exact right after waking the device |

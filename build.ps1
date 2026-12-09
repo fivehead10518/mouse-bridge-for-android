@@ -1,8 +1,10 @@
 # Mouse Bridge for Android - builds the distribution ZIP from source.
 #   powershell -ExecutionPolicy Bypass -File build.ps1 [-ScrcpyDir <unpacked scrcpy-win64-v5.0.1>]
-#                                                     [-ScrcpyArm64Dir <unpacked scrcpy-winarm64-v5.0.1>] [-OutDir <folder>]
+#                                                     [-ScrcpyArm64Dir <unpacked scrcpy-winarm64-v5.0.1>]
+#                                                     [-PlatformToolsDir <unpacked platform-tools 37.0.3>] [-OutDir <folder>]
 # Without -ScrcpyDir / -ScrcpyArm64Dir the official scrcpy 5.0.1 releases (win64 and winarm64) are downloaded from
-# GitHub and their SHA-256 is verified.
+# GitHub, without -PlatformToolsDir the official Android SDK Platform-Tools 37.0.3 (adb) from Google; the SHA-256 of
+# each download is verified.
 # Output: <OutDir>\MouseBridgeForAndroid-<version>.zip (default OutDir: ..\publish; version from app\VERSION.txt)
 # The package holds the x64 files in app\ and the ARM64 builds of the files that differ in app\arm64\; Setup.exe
 # installs the ARM64 ones on Windows on ARM (native instead of emulated).
@@ -10,6 +12,7 @@
 param(
   [string]$ScrcpyDir,
   [string]$ScrcpyArm64Dir,
+  [string]$PlatformToolsDir,
   [string]$OutDir = (Join-Path $PSScriptRoot '..\publish')
 )
 $ErrorActionPreference = 'Stop'
@@ -39,8 +42,27 @@ function Get-Scrcpy([string]$flavor) {
 }
 if (-not $ScrcpyDir) { $ScrcpyDir = Get-Scrcpy 'win64' }
 if (-not $ScrcpyArm64Dir) { $ScrcpyArm64Dir = Get-Scrcpy 'winarm64' }
+
+# adb: newer than the one in the scrcpy package - official Android SDK Platform-Tools from Google (SHA-256 verified)
+$platformToolsVersion = '37.0.3'
+$platformToolsSha = '89D108360A3BF2924D3BEA837239EDACCC22FD6FF5BEFD3787C4348A9FE4F09D'
+function Get-PlatformTools {
+  $url = "https://dl.google.com/android/repository/platform-tools_r$platformToolsVersion-win.zip"
+  $zipIn = Join-Path $work "platform-tools_r$platformToolsVersion-win.zip"
+  Write-Host "Downloading $url"
+  $ProgressPreference = 'SilentlyContinue'
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  Invoke-WebRequest $url -OutFile $zipIn -UseBasicParsing
+  $sha = (Get-FileHash $zipIn -Algorithm SHA256).Hash
+  if ($sha -ne $platformToolsSha) { throw "platform-tools_r$platformToolsVersion-win.zip has an unexpected SHA-256 ($sha)" }
+  Expand-Archive $zipIn (Join-Path $work 'platform-tools-zip')
+  return (Join-Path $work 'platform-tools-zip\platform-tools')
+}
+if (-not $PlatformToolsDir) { $PlatformToolsDir = Get-PlatformTools }
+$adbFiles = 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll'
+foreach ($f in $adbFiles) { if (-not (Test-Path (Join-Path $PlatformToolsDir $f))) { throw "Missing $f in $PlatformToolsDir" } }
 # scrcpy.png: scrcpy loads it as window icon; disconnected.png: shown briefly when the connection is lost
-$thirdParty = 'scrcpy.exe', 'scrcpy-server', 'scrcpy.png', 'disconnected.png', 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll',
+$thirdParty = 'scrcpy.exe', 'scrcpy-server', 'scrcpy.png', 'disconnected.png',
               'SDL3.dll', 'avcodec-63.dll', 'avformat-63.dll', 'avutil-61.dll', 'swresample-7.dll', 'libusb-1.0.dll'
 # Files that have a native ARM64 build (adb and the rest are identical in both packages)
 $arm64Files = 'scrcpy.exe', 'SDL3.dll', 'avcodec-63.dll', 'avformat-63.dll', 'avutil-61.dll', 'swresample-7.dll', 'libusb-1.0.dll'
@@ -52,6 +74,7 @@ $stageRoot = Join-Path $work 'stage'; $stage = Join-Path $stageRoot "MouseBridge
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item (Join-Path $src 'app\*') $app -Recurse
 foreach ($f in $thirdParty) { Copy-Item (Join-Path $ScrcpyDir $f) $app }
+foreach ($f in $adbFiles) { Copy-Item (Join-Path $PlatformToolsDir $f) $app }
 New-Item -ItemType Directory -Force (Join-Path $app 'arm64') | Out-Null
 foreach ($f in $arm64Files) { Copy-Item (Join-Path $ScrcpyArm64Dir $f) (Join-Path $app 'arm64') }
 Copy-Item (Join-Path $src 'README.md'), (Join-Path $src 'THIRD-PARTY-NOTICES.txt'), (Join-Path $src 'LICENSE') $stage
