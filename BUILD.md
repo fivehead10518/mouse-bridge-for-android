@@ -29,7 +29,8 @@ no Visual Studio, no .NET SDK.
 ## New version
 
 Raise the version in `app/VERSION.txt`, the header line of `app/MouseBridgeForAndroid.ps1`, the title of
-`README.md`, `setup/Setup.cs` (assembly attributes and the fallback in `Version()`) and `setup/Setup.manifest`.
+`README.md`, `setup/Setup.cs` (assembly attributes and the fallback in `Version()`) and `setup/Setup.manifest`, and
+add a row to *Release history* in `README.md`.
 Then commit, tag `vX.Y.Z` and push the tag – GitHub Actions builds the ZIP and attaches it to the release.
 
 ## Tests

@@ -8,6 +8,15 @@ back to the edge and it is on Windows again, at the same height.
   <img src="docs/how-it-works.svg" width="860" alt="A Windows PC monitor with an Android tablet next to it: the mouse pointer is pushed past the monitor edge, continues on the tablet at the same height, and comes back the same way.">
 </p>
 
+## Download
+
+[![Latest release](https://img.shields.io/github/v/release/fivehead10518/mouse-bridge-for-android?label=latest%20release)](https://github.com/fivehead10518/mouse-bridge-for-android/releases/latest)
+
+**[Download the latest version](https://github.com/fivehead10518/mouse-bridge-for-android/releases/latest)** –
+under *Assets*, click `MouseBridgeForAndroid-<version>.zip`. One package for all Windows PCs (x64 and ARM64).
+What changed in each version: see [Release history](#release-history) and the
+[Releases page](https://github.com/fivehead10518/mouse-bridge-for-android/releases).
+
 ## Requirements
 
 - Windows 10 or 11 (64-bit; on Windows on ARM such as Snapdragon X, the native ARM64 build of scrcpy is installed)
@@ -23,7 +32,8 @@ otherwise English. This applies to the program, the wizard, the installer and th
 
 ## Installation
 
-1. Unzip the ZIP file.
+1. Download `MouseBridgeForAndroid-<version>.zip` from the
+   [latest release](https://github.com/fivehead10518/mouse-bridge-for-android/releases/latest) and unzip it.
 2. Double-click `Setup.exe`. Windows may ask for confirmation ("Windows protected your PC" → *More info* →
    *Run anyway*) because the program is not signed.
 3. Choose whether the bridge should start with Windows (recommended) and click **Install**.
@@ -103,6 +113,16 @@ Later you can open the wizard from the icon in the notification area of the task
 - Device not found: is "Wireless debugging" still on? (Android sometimes turns it off by itself after a Wi-Fi
   change.) Are the PC and the device on the same network?
 - Side set wrong: right-click → *Reset device side*.
+
+## Release history
+
+Full notes and downloads: [Releases page](https://github.com/fivehead10518/mouse-bridge-for-android/releases).
+
+| Version | Date | Highlights |
+|---|---|---|
+| [1.0.5](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.5) | 2026-12-09 | scrcpy 5.0.1; native ARM64 on Windows on ARM; pointer speed re-measured automatically after a scrcpy update; fast switching (28 ms in, 9 ms back) |
+| [1.0.4](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.4) | 2026-12-08 | Optional: device stays unlocked near the PC (Extend Unlock); no on-screen keyboard while typing from the PC |
+| 1.0.3 | 2026-11-28 | First public version (source only); faster reconnect after Wi-Fi loss, pointer exact right after waking the device |
 
 ## Uninstall
 
