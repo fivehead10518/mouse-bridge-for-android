@@ -18,8 +18,9 @@
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-This downloads the official **scrcpy-win64-v5.0.1** and **scrcpy-winarm64-v5.0.1** releases from GitHub (SHA-256
-verified; scrcpy, adb and their libraries are shipped unmodified), compiles `Setup.exe` and writes
+This downloads the official **scrcpy-win64-v5.0.1** and **scrcpy-winarm64-v5.0.1** releases from GitHub and the
+official **Android SDK Platform-Tools 37.0.3** from Google for a newer adb (all SHA-256 verified; scrcpy, adb and
+their libraries are shipped unmodified), compiles `Setup.exe` and writes
 `..\publish\MouseBridgeForAndroid-<version>.zip`. The package holds the x64 files in `app\` and the ARM64 builds of
 the files that differ in `app\arm64\`; `Setup.exe` installs those on Windows on ARM (native instead of emulated).
 With `-ScrcpyDir <folder>` / `-ScrcpyArm64Dir <folder>` already unpacked scrcpy packages are used instead;

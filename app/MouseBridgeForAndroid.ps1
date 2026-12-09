@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.5 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.6 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
@@ -959,8 +959,12 @@ public static class MouseBridgeForAndroid {
       " --window-title=" + Title + " --window-x=-3000 --window-y=0 --window-width=" + WinSize + " --window-height=" + WinSize);
     psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = Dir;
     psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+    // SDL3 aktiviert ein neues Fenster beim Anzeigen. Das unsichtbare scrcpy-Fenster nahm sich so bei jedem Start
+    // (auch nach jedem Wiederverbinden) den Vordergrund, fing die Maus ein und zog den Zeiger nach links oben.
+    // Mit diesem SDL-Hinweis (wird aus der Umgebung gelesen) bleibt der Vordergrund beim Nutzer.
+    psi.EnvironmentVariables["SDL_WINDOW_ACTIVATE_WHEN_SHOWN"] = "0";
     scr = Process.Start(psi);
-    NoThrottling(scr.Handle);                     // scrcpy faengt die Maus ein - auch im Akkubetrieb ohne Drosselung
+    NoThrottling(scr.Handle);                    // scrcpy faengt die Maus ein - auch im Akkubetrieb ohne Drosselung
     DataReceivedEventHandler h = delegate(object s, DataReceivedEventArgs e) {
       if (e.Data == null) return;
       NoteScrcpyVersion(e.Data);
