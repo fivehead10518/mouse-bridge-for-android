@@ -22,9 +22,9 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Mouse Bridge for Android Setup")]
 [assembly: AssemblyProduct("Mouse Bridge for Android")]
-[assembly: AssemblyVersion("1.0.6.0")]
-[assembly: AssemblyFileVersion("1.0.6.0")]
-[assembly: AssemblyInformationalVersion("1.0.6")]
+[assembly: AssemblyVersion("1.0.7.0")]
+[assembly: AssemblyFileVersion("1.0.7.0")]
+[assembly: AssemblyInformationalVersion("1.0.7")]
 
 static class Setup {
   internal const string Name = "Mouse Bridge for Android", AppId = "MouseBridgeForAndroid";
@@ -182,7 +182,7 @@ static class Setup {
     return null;
   }
 
-  static string Version(string dir) { try { return File.ReadAllText(Path.Combine(dir, "VERSION.txt")).Trim(); } catch { return "1.0.6"; } }
+  static string Version(string dir) { try { return File.ReadAllText(Path.Combine(dir, "VERSION.txt")).Trim(); } catch { return "1.0.7"; } }
 
   // ---- Vorgaenger: bis 1.0.3 hiess das Programm "Android Mouse Bridge" (Ordner/Kennung AndroidMouseBridge) ----
   const string OldName = "Android" + " Mouse Bridge", OldId = "Android" + "MouseBridge", OldScript = OldId + ".ps1";

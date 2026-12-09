@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.6 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.7 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
@@ -146,9 +146,10 @@ public static class MouseBridgeForAndroid {
 
   // ================= Einstellungen pro Benutzer (settings.ini) =================
   // Serial = gekoppeltes Geraet (ro.serialno), Model = Anzeigename, Gain = eingemessene Geraetepixel pro Maus-Count,
-  // GainScrcpy = scrcpy-Version, mit der eingemessen wurde
+  // GainScrcpy = scrcpy-Version, GainDpi = Skalierung des Hauptmonitors (DPI), mit der eingemessen wurde
   static bool gainCalibrated;
   static string gainScrcpy = "", scrcpyVersion = "";
+  static int gainDpi;
   static void LoadSettings() {
     Dictionary<string, string> d = new Dictionary<string, string>();
     try { foreach (string l in File.ReadAllLines(SettingsFile)) { int i = l.IndexOf('='); if (i > 0 && !l.StartsWith(";")) d[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); } } catch { }
@@ -158,6 +159,7 @@ public static class MouseBridgeForAndroid {
     gainCalibrated = d.TryGetValue("Gain", out v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out g) && g > 0.5 && g < 10;
     Gain = gainCalibrated ? double.Parse(v, CultureInfo.InvariantCulture) : DefaultGain;
     gainScrcpy = d.TryGetValue("GainScrcpy", out v) ? v : "";
+    int dpi; gainDpi = d.TryGetValue("GainDpi", out v) && int.TryParse(v, out dpi) ? dpi : 0;
   }
   static void SaveSettings() {
     try {
@@ -165,7 +167,8 @@ public static class MouseBridgeForAndroid {
         L("; Mouse Bridge for Android - wird vom Programm geschrieben", "; Mouse Bridge for Android - written by the program"),
         "Serial=" + TabletSerial, "Model=" + TabletModel,
         "Gain=" + (gainCalibrated ? Gain.ToString("0.0000", CultureInfo.InvariantCulture) : ""),
-        "GainScrcpy=" + (gainCalibrated ? gainScrcpy : "") });
+        "GainScrcpy=" + (gainCalibrated ? gainScrcpy : ""),
+        "GainDpi=" + (gainCalibrated && gainDpi > 0 ? gainDpi.ToString(CultureInfo.InvariantCulture) : "") });
     } catch (Exception ex) { Log(L("Einstellungen nicht gespeichert: ", "Settings not saved: ") + ex.Message); }
   }
   // scrcpy meldet beim Start seine Version ("scrcpy 5.0.1 <https://...>"). Der eingemessene Faktor gilt nur fuer die
@@ -183,6 +186,18 @@ public static class MouseBridgeForAndroid {
     SaveSettings();
     Log(L("Neue scrcpy-Version ", "New scrcpy version ") + scrcpyVersion + (gainScrcpy.Length > 0 ? L(" (eingemessen mit ", " (calibrated with ") + gainScrcpy + ")" : "") +
         L(" - Geraet wird beim naechsten Wechsel neu eingemessen", " - the device will be calibrated again on the next switch"));
+  }
+  // Der Faktor haengt auch von der Skalierung des Hauptmonitors beim scrcpy-Start ab (gemessen: 1,914 bei 125 %,
+  // 1,800 bei 150 % - mit dem alten Wert landete der Zeiger beim Eintritt ~6 % des Weges daneben und wurde sichtbar
+  // nachgeschoben). Bei jedem scrcpy-Start pruefen; ohne gespeicherte Skalierung (aeltere Version) einmal neu einmessen.
+  static void CheckGainDpi() {
+    lock (lk) {
+      if (!gainCalibrated || scrcpyDpi == 0 || gainDpi == scrcpyDpi) return;
+      gainCalibrated = false; Gain = DefaultGain; calStep = 0;
+    }
+    SaveSettings();
+    Log(L("Skalierung ", "Scaling ") + scrcpyDpi * 100 / 96 + L(" % (eingemessen bei ", " % (calibrated at ") + (gainDpi > 0 ? gainDpi * 100 / 96 + " %" : "?") +
+        L(") - Geraet wird beim naechsten Wechsel neu eingemessen", ") - the device will be calibrated again on the next switch"));
   }
 
   // ================= Win32 =================
@@ -604,7 +619,11 @@ public static class MouseBridgeForAndroid {
         // Drehung und Zeigerposition in EINER Abfrage: die Rohkoordinaten gehoeren zu genau dieser Drehung
         // Android behaelt fuer jede fruehere scrcpy-Sitzung einen Zeiger-Eintrag mit dessen letzter Position. Gezaehlt wird
         // nur der Eintrag des Mausgeraets, das es gerade gibt (siehe CurrentMousePointer).
-        string r = RunAdb("-s " + ser + " shell \"dumpsys window displays | grep -m1 -oE 'mCurrentRotation=ROTATION_[0-9]+'; dumpsys input | grep -oE '^ *[0-9]+: scrcpy|^ *Device [0-9]+: .*|EventHub Devices: \\[[ 0-9]*\\]|DeviceId\\([0-9]+\\):[^D]*MOUSE\\) at \\([0-9.-]+, [0-9.-]+\\)'\"", 3000);
+        // Die Ausgabe endet bei "Input Dispatcher State at time of last ANR" (sed ...q; kein Dollarzeichen - dieser Code
+        // steht in einem PowerShell-String, der es ersetzen wuerde): dieser Abschnitt ist ein alter Schnappschuss
+        // mit veralteten Zeigerpositionen. Fehlte der aktuelle Eintrag kurz (z. B. nach dem Aufwecken), galt sonst die alte
+        // Stelle als echt (gemessen: "steht bei 0,1599" - die Bridge schob den Zeiger dann falsch nach).
+        string r = RunAdb("-s " + ser + " shell \"dumpsys window displays | grep -m1 -oE 'mCurrentRotation=ROTATION_[0-9]+'; dumpsys input 2>/dev/null | sed '/at time of last ANR/q' | grep -oE '^ *[0-9]+: scrcpy|^ *Device [0-9]+: .*|EventHub Devices: \\[[ 0-9]*\\]|DeviceId\\([0-9]+\\):[^D]*MOUSE\\) at \\([0-9.-]+, [0-9.-]+\\)'\"", 3000);
         Match mr = Regex.Match(r, @"ROTATION_(\d+)"), mt = CurrentMousePointer(r);
         if (!mr.Success || mt == null) return;
         int rot = (int.Parse(mr.Groups[1].Value) / 90) % 4;
@@ -643,7 +662,7 @@ public static class MouseBridgeForAndroid {
               bool ok = calG1 > 0.5 && calG1 < CalMaxGain && g2 > 0.5 && g2 < CalMaxGain && Math.Abs(calG1 - g2) <= CalAgree * g
                         && Math.Abs(calX1 - calX0) <= 3 && Math.Abs(lx - calX0) <= 3;
               if (ok) {
-                Gain = g; gainCalibrated = true; gainScrcpy = scrcpyVersion; SaveSettings();
+                Gain = g; gainCalibrated = true; gainScrcpy = scrcpyVersion; gainDpi = scrcpyDpi; SaveSettings();
                 Log(string.Format(CultureInfo.InvariantCulture, L("Geraet eingemessen: {0:F3} Pixel pro Maus-Count (hin {1:F3}, zurueck {2:F3}; Startwert war {3:F3})", "Device calibrated: {0:F3} pixels per mouse count (forth {1:F3}, back {2:F3}; default was {3:F3})"), g, calG1, g2, DefaultGain));
               } else Log(string.Format(CultureInfo.InvariantCulture, L("Einmessen verworfen (hin {0:F3}, zurueck {1:F3}) - neuer Versuch beim naechsten Ruhen", "Calibration discarded (forth {0:F3}, back {1:F3}) - retrying the next time the mouse rests"), calG1, g2));
               return;
@@ -975,6 +994,7 @@ public static class MouseBridgeForAndroid {
     for (int i = 0; i < 150 && !scr.HasExited && (hwnd = FindWindow(null, Title)) == IntPtr.Zero; i++) Thread.Sleep(100);
     if (hwnd == IntPtr.Zero) { Log(L("scrcpy-Fenster nicht gefunden", "scrcpy window not found")); return false; }
     scrcpyDpi = PrimaryDpi(); scrcpyRestartPending = false; scrcpyFresh = true;
+    CheckGainDpi();
     // Unsichtbar (Alpha 1), nicht in Taskleiste/Alt+Tab
     ShowWindow(hwnd, 0);
     SetWindowLong(hwnd, -20, (GetWindowLong(hwnd, -20) | 0x80 | 0x80000) & ~0x40000);
@@ -1034,7 +1054,10 @@ public static class MouseBridgeForAndroid {
 
   // Die eine Positionier-Logik fuer alle Faelle. Bezugspunkt ist die UNTERE Ecke auf der PC-Seite: Android stoppt
   // den Zeiger am Rand, dort steht er also immer exakt - und genau dort parkt er auch beim Verlassen (der Pfeil
-  // ragt nach unten aus dem Bild). Von dort waagerecht auf den Abstand fromEdge und senkrecht hinauf auf die Hoehe y.
+  // ragt nach unten aus dem Bild). Von dort ZUERST senkrecht am Rand hinauf auf die Hoehe y, DANN waagerecht auf
+  // den Abstand fromEdge: Steht das Geraet links vom PC, ragt der Pfeil am rechten Rand aus dem Bild - der Weg nach
+  // oben ist dann praktisch unsichtbar, man sieht nur, wie der Zeiger auf der Eintrittshoehe vom Rand hereinkommt.
+  // (Vorher erst waagerecht: der Pfeil war schon im Bild und fuhr sichtbar aus der Ecke nach oben.)
   // Alle Wege laufen an den Kanten entlang, nie quer ueber den Bildschirm. Ob Android jede Bewegung umgesetzt hat,
   // wird danach geprueft (siehe "Pruefen statt annehmen") - kein blindes Wiederholen nach festen Zeiten mehr.
   static int CornerSteps() { return (int)Math.Ceiling(Math.Max(lw, lh) / (PosStep * Gain)) + 1; }   // reicht fuer jede Seite
@@ -1043,8 +1066,8 @@ public static class MouseBridgeForAndroid {
     int dir = PcDir(s);
     ToCorner(s);
     int cx = (int)Math.Round(Math.Max(0, fromEdge) / Gain), cy = (int)Math.Round(Math.Max(0, lh - 1 - y) / Gain), sx = cx, sy = cy;
-    while (cx > 0) { int step = Math.Min(PosStep, cx); Move(-step * dir, 0); cx -= step; }
     while (cy > 0) { int step = Math.Min(PosStep, cy); Move(0, -step); cy -= step; }
+    while (cx > 0) { int step = Math.Min(PosStep, cx); Move(-step * dir, 0); cx -= step; }
     ax = s == Left ? Math.Max(0, lw - 1 - sx * Gain) : Math.Min(lw - 1, sx * Gain);
     ay = Math.Max(0, lh - 1 - sy * Gain);
   }
