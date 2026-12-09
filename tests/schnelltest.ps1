@@ -229,7 +229,7 @@ Start-Sleep 5
 $bp = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | ? { $_.CommandLine -match 'MouseBridgeForAndroid\.ps1' }).Count
 $sc = @(Get-Process scrcpy -ErrorAction SilentlyContinue).Count
 $beat = (Adb 'shell "ps -A -o ARGS | grep -c [t]b_beat"' | Out-String).Trim()
-$nd = (Adb 'shell "dumpsys notification --noredact 2>/dev/null | sed -n ''/Notification List:/,/Snoozed notifications/p'' | grep -c ''pkg=android .*channel=DEVELOPER_IMPORTANT''"' | Out-String).Trim()
+$nd = (Adb 'shell "dumpsys notification --noredact 2>/dev/null | sed -n ''/Notification List:/,/Notification attention state:/p'' | grep -c ''pkg=android .*channel=DEVELOPER_IMPORTANT''"' | Out-String).Trim()
 $all = @(LogSince $mk0); $errs = @($all | ? { $_ -match 'Fehler:|laesst sich nicht' })
 P (Out-Case 'Q' 'Q-9' 'Zustand' ($bp -eq 1 -and $sc -eq 1 -and $beat -eq '1' -and $nd -eq '0' -and $errs.Count -eq 0) "Bridge $bp, scrcpy $sc, Herzschlag $beat, Debugging-Benachrichtigung sichtbar $nd (Soll 0), Fehlerzeilen im Log $($errs.Count)")
 $el = @($all | % { if ($_ -match '-> Geraet .* in (\d+) ms \(eingefangen nach (\d+) ms\)') { [int]$Matches[1] } }) | Sort-Object
