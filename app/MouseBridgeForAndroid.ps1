@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.7 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.8 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
@@ -991,15 +991,14 @@ public static class MouseBridgeForAndroid {
     };
     scr.OutputDataReceived += h; scr.ErrorDataReceived += h;
     scr.BeginOutputReadLine(); scr.BeginErrorReadLine();
-    for (int i = 0; i < 150 && !scr.HasExited && (hwnd = FindWindow(null, Title)) == IntPtr.Zero; i++) Thread.Sleep(100);
+    // Im 1-ms-Takt suchen (timeBeginPeriod(1) gilt fuer die ganze Bridge): SDL legt das Fenster unsichtbar an und
+    // zeigt es erst 25-65 ms spaeter - so wird es meist schon vorher zum Werkzeugfenster (siehe HideFromTaskbar)
+    long until = clock.ElapsedMilliseconds + 15000;
+    while (!scr.HasExited && (hwnd = FindWindow(null, Title)) == IntPtr.Zero && clock.ElapsedMilliseconds < until) Thread.Sleep(1);
     if (hwnd == IntPtr.Zero) { Log(L("scrcpy-Fenster nicht gefunden", "scrcpy window not found")); return false; }
+    HideFromTaskbar(hwnd);
     scrcpyDpi = PrimaryDpi(); scrcpyRestartPending = false; scrcpyFresh = true;
     CheckGainDpi();
-    // Unsichtbar (Alpha 1), nicht in Taskleiste/Alt+Tab
-    ShowWindow(hwnd, 0);
-    SetWindowLong(hwnd, -20, (GetWindowLong(hwnd, -20) | 0x80 | 0x80000) & ~0x40000);
-    SetLayeredWindowAttributes(hwnd, 0, 1, 2);
-    ShowWindow(hwnd, 4);
     Park();
     HideOnScreenKeyboard(Serial);
     // Ein neu gestartetes scrcpy-Fenster nimmt sich gern den Vordergrund - dann bekaeme es alle Mausbewegungen
@@ -1007,6 +1006,30 @@ public static class MouseBridgeForAndroid {
     if (fgBefore != IntPtr.Zero && fgBefore != hwnd && IsWindow(fgBefore)) lastOtherFg = fgBefore;
     KeepScrcpyInBackground();
     return true;
+  }
+
+  // Das unsichtbare scrcpy-Fenster darf nie in der Taskleiste erscheinen. Windows meldet ein normales Fenster der
+  // Taskleiste, sobald es sichtbar wird; wird es erst danach zum Werkzeugfenster, meldet es beim Schliessen nichts
+  // mehr - der Knopf "scrcpy" blieb dann als leeres Fenster stehen (gemessen: bei etwa jedem zweiten Start, also auch
+  // nach jedem Wiederverbinden, z. B. nach dem Standby). Darum: noch unsichtbar -> sofort Werkzeugfenster; schon
+  // sichtbar -> verstecken, umstellen, zeigen. Danach einen trotzdem angelegten Knopf ausdruecklich entfernen - sofort
+  // und nach 2 s, weil die Taskleiste ihre Meldungen verzoegert abarbeitet.
+  [ComImport, Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ITaskbarList { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); }
+  [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] class TaskbarListObject { }
+  static void HideFromTaskbar(IntPtr h) {
+    if (IsWindowVisible(h)) ShowWindow(h, 0);
+    SetWindowLong(h, -20, (GetWindowLong(h, -20) | 0x80 | 0x80000) & ~0x40000);   // Werkzeugfenster, geschichtet, kein App-Fenster
+    SetLayeredWindowAttributes(h, 0, 1, 2);                                          // Alpha 1: unsichtbar, nimmt aber Eingaben an
+    ShowWindow(h, 4);
+    Thread t = new Thread(delegate() {
+      try {
+        ITaskbarList tl = (ITaskbarList)new TaskbarListObject(); tl.HrInit();
+        tl.DeleteTab(h); Thread.Sleep(2000); tl.DeleteTab(h);
+        Marshal.ReleaseComObject(tl);
+      } catch { }
+    });
+    t.IsBackground = true; t.SetApartmentState(ApartmentState.STA); t.Start();
   }
 
   // Die PC-Tastatur ist fuer das Geraet eine echte Hardware-Tastatur (UHID). Damit beim Tippen nicht zusaetzlich
