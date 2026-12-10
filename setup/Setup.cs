@@ -22,9 +22,9 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Mouse Bridge for Android Setup")]
 [assembly: AssemblyProduct("Mouse Bridge for Android")]
-[assembly: AssemblyVersion("1.0.7.0")]
-[assembly: AssemblyFileVersion("1.0.7.0")]
-[assembly: AssemblyInformationalVersion("1.0.7")]
+[assembly: AssemblyVersion("1.0.8.0")]
+[assembly: AssemblyFileVersion("1.0.8.0")]
+[assembly: AssemblyInformationalVersion("1.0.8")]
 
 static class Setup {
   internal const string Name = "Mouse Bridge for Android", AppId = "MouseBridgeForAndroid";
@@ -182,7 +182,7 @@ static class Setup {
     return null;
   }
 
-  static string Version(string dir) { try { return File.ReadAllText(Path.Combine(dir, "VERSION.txt")).Trim(); } catch { return "1.0.7"; } }
+  static string Version(string dir) { try { return File.ReadAllText(Path.Combine(dir, "VERSION.txt")).Trim(); } catch { return "1.0.8"; } }
 
   // ---- Vorgaenger: bis 1.0.3 hiess das Programm "Android Mouse Bridge" (Ordner/Kennung AndroidMouseBridge) ----
   const string OldName = "Android" + " Mouse Bridge", OldId = "Android" + "MouseBridge", OldScript = OldId + ".ps1";
@@ -194,7 +194,7 @@ static class Setup {
     string oldKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + OldId;
     bool hasKey; using (RegistryKey k = Registry.CurrentUser.OpenSubKey(oldKey)) hasKey = k != null;
     if (!Directory.Exists(OldInstallDir) && !hasKey) return;
-    StopBridge(OldScript, OldInstallDir);
+    StopBridge(OldScript, OldInstallDir, true);
     TryDelete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), OldName + ".lnk"));
     TryDelete(OldStartupLink);
     Registry.CurrentUser.DeleteSubKeyTree(oldKey, false);
@@ -205,7 +205,7 @@ static class Setup {
     // Direkt nach dem Beenden haelt der adb-Hintergrunddienst adb.exe noch kurz fest -> bis zu 5 s erneut versuchen
     if (File.Exists(Path.Combine(OldInstallDir, OldScript)) || Directory.Exists(OldInstallDir)) {
       for (int i = 0; i < 20 && Directory.Exists(OldInstallDir); i++) {
-        try { Directory.Delete(OldInstallDir, true); } catch { if (i % 5 == 4) StopBridge(OldScript, OldInstallDir); Thread.Sleep(250); }
+        try { Directory.Delete(OldInstallDir, true); } catch { if (i % 5 == 4) StopBridge(OldScript, OldInstallDir, true); Thread.Sleep(250); }
       }
     }
   }
@@ -214,6 +214,7 @@ static class Setup {
     try {
       MigrateOld();
       StopBridge();
+      using (RegistryKey ro = Registry.CurrentUser.OpenSubKey(RunOnceKey, true)) if (ro != null) ro.DeleteValue(AppId + "Cleanup", false);
       Directory.CreateDirectory(InstallDir);
       InstallProgramFiles();
       foreach (string doc in new string[] { "README.md", "THIRD-PARTY-NOTICES.txt" }) {
@@ -266,14 +267,23 @@ static class Setup {
   static void ScheduleFolderRemoval() {
     if (!string.Equals(Path.GetFileName(InstallDir), AppId, StringComparison.OrdinalIgnoreCase) ||
         !File.Exists(Path.Combine(InstallDir, "MouseBridgeForAndroid.ps1"))) return;
-    ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(SystemDir, "cmd.exe"), "/d /c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + InstallDir + "\"");
+    string rmdir = "rmdir /s /q \"" + InstallDir + "\"";
+    // Bleibt eine Datei gesperrt (der adb-Server laeuft aus diesem Ordner und wird von anderen Programmen weiter genutzt):
+    // Rest bei der naechsten Anmeldung entfernen
+    using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunOnceKey))
+      k.SetValue(AppId + "Cleanup", "\"" + Path.Combine(SystemDir, "cmd.exe") + "\" /d /c " + rmdir);
+    ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(SystemDir, "cmd.exe"), "/d /c ping -n 3 127.0.0.1 >nul & " + rmdir +
+      " & if not exist \"" + InstallDir + "\" reg delete HKCU\\" + RunOnceKey + " /v " + AppId + "Cleanup /f");
     psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = Path.GetTempPath();
     Process.Start(psi);
   }
 
-  // Laufende Bridge beenden (Update/Deinstallation): PowerShell-Prozess des Programms, dann scrcpy/adb aus dem Programmordner
-  static void StopBridge() { StopBridge("MouseBridgeForAndroid.ps1", InstallDir); }
-  static void StopBridge(string script, string dir) {
+  // Laufende Bridge beenden (Update/Deinstallation): PowerShell-Prozess des Programms, dann scrcpy/adb aus dem Programmordner.
+  // Den adb-Server ("fork-server") nur mit stopAdbServer: Er ist ein gemeinsamer Hintergrunddienst. Laeuft er zufaellig
+  // aus diesem Ordner, haengen auch andere Programme daran (z. B. Android Screen Mirror - dessen Bild riss beim Update ab).
+  const string RunOnceKey = @"Software\Microsoft\Windows\CurrentVersion\RunOnce";
+  static void StopBridge() { StopBridge("MouseBridgeForAndroid.ps1", InstallDir, false); }
+  static void StopBridge(string script, string dir, bool stopAdbServer) {
     bool any = false;
     try {
       using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='powershell.exe'"))
@@ -284,10 +294,15 @@ static class Setup {
         }
     } catch { }
     if (any) Thread.Sleep(800);
-    foreach (string n in new string[] { "scrcpy", "adb" })
-      foreach (Process p in Process.GetProcessesByName(n)) {
-        try { if (p.MainModule.FileName.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); } } catch { }
-      }
+    try {
+      using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name='scrcpy.exe' OR Name='adb.exe'"))
+        foreach (ManagementBaseObject o in s.Get()) {
+          string exe = o["ExecutablePath"] as string, cl = (o["CommandLine"] as string) ?? "";
+          if (exe == null || !exe.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+          if (!stopAdbServer && cl.IndexOf("fork-server", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+          try { Process p = Process.GetProcessById((int)(uint)o["ProcessId"]); p.Kill(); p.WaitForExit(3000); } catch { }
+        }
+    } catch { }
   }
 
   static void StartBridge() {
@@ -323,14 +338,30 @@ static class Setup {
   }
   // Direkt nach dem Beenden der Bridge kann eine Datei im Programmordner noch kurz belegt sein (ein Prozess endet
   // gerade erst, oder Windows liest das Symbol). Darum bis zu 10 s erneut versuchen, statt beim ersten Mal aufzugeben.
+  // Unveraenderte Dateien bleiben unberuehrt - so auch adb.exe und ihre DLLs, die ein laufender adb-Server belegt. Nur wenn
+  // sich eine adb-Datei geaendert hat und nicht ersetzt werden kann, wird der adb-Server beendet (er startet von selbst neu).
   static void CopyFile(string src, string dst) {
+    if (File.Exists(dst) && SameContent(src, dst)) return;
+    bool adbFile = Path.GetFileName(dst).StartsWith("adb", StringComparison.OrdinalIgnoreCase);
     for (int i = 0; ; i++) {
       try { File.Copy(src, dst, true); return; }
       catch (IOException) { if (i >= 40) throw; }
       catch (UnauthorizedAccessException) { if (i >= 40) throw; }
-      if (i % 8 == 7) StopBridge();            // falls doch noch etwas aus dem Programmordner laeuft
+      if (i % 8 == 7) StopBridge("MouseBridgeForAndroid.ps1", InstallDir, adbFile);   // falls doch noch etwas aus dem Programmordner laeuft
       Thread.Sleep(250);
     }
+  }
+  static bool SameContent(string a, string b) {
+    try {
+      if (new FileInfo(a).Length != new FileInfo(b).Length) return false;
+      using (System.Security.Cryptography.SHA256 h = System.Security.Cryptography.SHA256.Create())
+      using (FileStream sa = File.OpenRead(a))
+      using (FileStream sb = File.Open(b, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+        byte[] x = h.ComputeHash(sa), y = h.ComputeHash(sb);
+        for (int i = 0; i < x.Length; i++) if (x[i] != y[i]) return false;
+        return true;
+      }
+    } catch { return false; }
   }
   static void TryDelete(string f) { try { if (File.Exists(f)) File.Delete(f); } catch { } }
   static void TryDeleteDir(string d) { try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch { } }
