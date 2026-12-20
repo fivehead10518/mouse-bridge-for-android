@@ -28,6 +28,19 @@ $pw = (Adb 'shell "dumpsys battery | grep -cE ''(AC|USB|Wireless|Dock) powered: 
 P "== Schnelltest EIN MONITOR $((Screens | % { "$($_.Dev) $($_.X),$($_.Y) $($_.W)x$($_.H)" }) -join ' | ')  (vorher stay_on=$stay0; Tablet am Netzteil: $(if ($pw -ne '0') { 'ja, wird wach gehalten' } else { 'NEIN - wach halten wirkt nicht, der Sperrbildschirm geht nach ~10 s aus; der Test weckt vor displayabhaengigen Schritten selbst' }))"
 Set-Rotation 3; Wake; Start-Sleep 1
 $M1 = Screens | Select-Object -First 1; $LAPm = $M1; $EXTm = $M1; $Global:LAP = $M1.Dev; $Global:EXT = $M1.Dev
+# Voraussetzung: eingemessen. Nach einem Wechsel der Windows-Skalierung (oder der scrcpy-Version) gilt der Startwert, bis der
+# Zeiger einmal ~6 s auf dem Tablet ruht - die kurzen Testbesuche reichen dafuer nicht, alle Positionen waeren sonst falsch.
+$ini = Join-Path $env:APPDATA 'MouseBridgeForAndroid\settings.ini'
+if (-not (Select-String -Path $ini -Pattern '^Gain=\d')) {
+  $cal = $null
+  foreach ($k in 1..3) {
+    Lock-Side $LAPm 'R' | Out-Null; Sleep-Tablet; Start-Sleep -m 1500; Wake; Start-Sleep -m 500; $mk = LogMark
+    if ((Enter $LAPm 'R' 0.5 6 1500) -ge 0) { $cal = WaitLog $mk 'Geraet eingemessen' 10000; Back 'R' | Out-Null }
+    if ($cal) { break }
+  }
+  P "   Einmessen vorab: $(if ($cal) { $cal } else { 'NICHT GELUNGEN - Test abgebrochen' })"
+  if (-not $cal) { Free; Adb "shell settings put global stay_on_while_plugged_in $stay0" | Out-Null; Adb 'shell "settings put system user_rotation 3; settings put system accelerometer_rotation 1"' | Out-Null; exit 1 }
+}
 
 # ---------- Q1 Kern ----------
 Phase 'Q1: Kern Eintritt und Rueckkehr' 'startet'
@@ -125,14 +138,16 @@ sleep $1
 cmd wifi set-wifi-enabled enabled
 i=0; while [ $i -lt 60 ]; do sleep 1; i=$((i+1)); ip -4 addr show wlan0 2>/dev/null | grep -q inet && break; done
 sleep 3
-settings put global adb_wifi_enabled 1
+settings put global adb_wifi_enabled $2
 '@
+# Verbindung ueber den festen Port 5555 (adb tcpip) statt "Debugging ueber WLAN": dessen Schalter dann unveraendert lassen
+$tls0 = if ((Adb 'shell settings get global adb_wifi_enabled' | Out-String).Trim() -eq '1') { 1 } else { 0 }; $fixed = (Ser) -match ':5555$'
 $f = Join-Path $env:TEMP 'q_wifi.sh'; [IO.File]::WriteAllText($f, ($sh -replace "`r`n", "`n")); & $ADB -s (Ser) push $f /data/local/tmp/q_wifi.sh | Out-Null
 Set-Rotation 3; Wake; Start-Sleep 1; Lock-Side $LAPm 'R' | Out-Null; Wake; Start-Sleep 1
 $e = Enter $LAPm 'R' 0.5; Start-Sleep -m 300; $mk = LogMark; $t0 = Get-Date; $sw = [Diagnostics.Stopwatch]::StartNew()
 # 6 s: das gesperrte Tablet bleibt ohne Netzteil nur ~10 s wach; schlaeft es, laeuft sein Zeitgeber nicht weiter und das
 # WLAN kaeme erst Minuten spaeter zurueck (gemessen: 363 s statt 10 s) - das waere ein Messfehler, kein Bridge-Fehler
-Adb "shell `"setsid nohup sh /data/local/tmp/q_wifi.sh 6 > /dev/null 2>&1 < /dev/null &`"" 3000 | Out-Null
+Adb "shell `"setsid nohup sh /data/local/tmp/q_wifi.sh 6 $tls0 > /dev/null 2>&1 < /dev/null &`"" 3000 | Out-Null
 while ([TH]::Captured() -and $sw.ElapsedMilliseconds -lt 6000) { Start-Sleep -m 5 }; $ms = $sw.ElapsedMilliseconds; [TH]::Observe(300); $pc = [TH]::ObsLast
 $back = WaitLog $mk 'Verbunden mit' 60000; $tb = if ($back) { [int]((LogTime $back) - $t0).TotalSeconds } else { -1 }
 Start-Sleep 3; Lock-Side $LAPm 'R' | Out-Null; Wake; Start-Sleep 1; $t = Enter $LAPm 'R' 0.5; if ($t -ge 0) { Back 'R' | Out-Null }
@@ -140,6 +155,8 @@ P (Out-Case 'Q' 'Q-7' 'Tablet-WLAN 6 s aus, Maus auf dem Tablet' ($e -ge 0 -and 
 # Q7b: neuer Debugging-Port (wie nach jedem WLAN-Ausfall) zweimal kurz hintereinander - der zweite Fall traf frueher die
 # "hoechstens 1x pro Minute"-Sperre der Portsuche (41 s). mDNS meldet den neuen Port nicht, gefunden wird er per Portsuche.
 $res = @()
+if ($fixed) { P '  Q-7b neuer Debugging-Port : UEBERSPRUNGEN - Verbindung ueber den festen Port 5555, dort wechselt der Port nicht' }
+else {
 foreach ($k in 1..2) {
   Wake; Start-Sleep -m 300; $mk = LogMark
   Adb "shell `"setsid nohup sh -c 'settings put global adb_wifi_enabled 0; sleep 3; settings put global adb_wifi_enabled 1' > /dev/null 2>&1 < /dev/null &`"" 3000 | Out-Null
@@ -149,6 +166,7 @@ foreach ($k in 1..2) {
   Start-Sleep 3
 }
 P (Out-Case 'Q' 'Q-7b' 'neuer Debugging-Port, 2x kurz hintereinander' (@($res | ? { $_ -lt 0 -or $_ -gt 15 }).Count -eq 0) "wieder verbunden nach $($res -join ' s und ') s ab Wiedereinschalten (Soll je <= 15 s, -1 = gar nicht)")
+}
 # Q7c: Portsuche der installierten Fassung deterministisch (ohne Tablet): ob sie live langsam ist, haengt davon ab, ob mDNS
 # den neuen Port gerade meldet - das schwankt mit dem WLAN. Hier wird die Logik direkt geprueft (siehe pruefe-portsuche.ps1).
 $pc = powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\pruefe-portsuche.ps1" -Script "$BD\MouseBridgeForAndroid.ps1" -Label 'installiert' 2>&1 | ? { $_ -is [string] -and $_ -match '^\[installiert\]' }

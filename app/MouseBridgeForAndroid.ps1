@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.8 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.9 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
@@ -807,6 +807,12 @@ public static class MouseBridgeForAndroid {
     return null;
   }
 
+  // "_adb-tls-connect" = Debugging ueber WLAN, "_adb._tcp" = fester Port 5555 (adb tcpip). Ohne den zweiten blieb das Geraet
+  // nach einem Wechsel der IP-Adresse unauffindbar: die alte Adresse antwortet nicht, und die Portsuche laeuft nur dort.
+  static bool IsConnectService(string line) {
+    return line.IndexOf("_adb-tls-connect", StringComparison.Ordinal) >= 0 || line.IndexOf("_adb._tcp", StringComparison.Ordinal) >= 0;
+  }
+
   // Suche: schon verbunden -> letzte Adresse -> mDNS -> Portsuche auf der letzten IP
   static string FindTablet() {
     if (TabletSerial == "") return null;                 // noch nicht gekoppelt (Assistent im Tray-Menue)
@@ -824,7 +830,7 @@ public static class MouseBridgeForAndroid {
     string last = File.Exists(LastFile) ? File.ReadAllText(LastFile).Trim() : "";
     if (last.Contains(":") && TryAdbConnect(last)) return last;
     foreach (string line in RunAdb("mdns services", 5000).Split('\n')) {
-      if (line.IndexOf("adb-" + TabletSerial, StringComparison.Ordinal) < 0 || line.IndexOf("_adb-tls-connect", StringComparison.Ordinal) < 0) continue;
+      if (line.IndexOf("adb-" + TabletSerial, StringComparison.Ordinal) < 0 || !IsConnectService(line)) continue;
       Match m = Regex.Match(line, @"\d+\.\d+\.\d+\.\d+:\d+");
       if (m.Success && !m.Value.StartsWith("0.0.0.0") && TryAdbConnect(m.Value)) return m.Value;
     }
@@ -1428,7 +1434,7 @@ public static class MouseBridgeForAndroid {
           foreach (string line in mdns.Split('\n')) {
             Match ma = Regex.Match(line, @"\d+\.\d+\.\d+\.\d+:\d+"); if (!ma.Success || ma.Value.StartsWith("0.0.0.0")) continue;
             if (line.Contains("_adb-tls-pairing")) pairAddr = ma.Value;
-            else if (line.Contains("_adb-tls-connect") && !seen.Contains(ma.Value)) { found.Add(new Candidate { Address = ma.Value, Label = L("Gekoppeltes Gerät im WLAN", "Paired device on Wi-Fi") + "   (" + ma.Value + ")" }); seen.Add(ma.Value); }
+            else if (IsConnectService(line) && !seen.Contains(ma.Value)) { found.Add(new Candidate { Address = ma.Value, Label = L("Gekoppeltes Gerät im WLAN", "Paired device on Wi-Fi") + "   (" + ma.Value + ")" }); seen.Add(ma.Value); }
           }
           if (f.IsDisposed) return;
           f.BeginInvoke((MethodInvoker)delegate {
