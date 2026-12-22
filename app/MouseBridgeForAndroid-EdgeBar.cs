@@ -1,14 +1,14 @@
 // Optionale Rand-Anzeige fuer Mouse Bridge for Android: "Pille" im Stil des Windows-11-Auswahlindikators.
 //
-//  - Seite noch offen: beim Durchdruecken erscheint knapp neben der Bildschirmkante eine Pille in
-//    Akzentfarbe, die sich mit dem Druck deutlich in die Laenge dehnt (mind. 0,7 s, siehe Bridge).
+//  - Seite noch offen: erst nach deutlichem Druecken (ShowAt) erscheint knapp neben der Bildschirmkante eine Pille in
+//    Akzentfarbe, die sich mit dem Druck deutlich in die Laenge dehnt (mind. 0,9 s, siehe Bridge).
 //    Voll = Wechsel: die Pille bleibt kurz voll stehen (Bestaetigung) und rutscht dann mit
 //    Beschleunigung durch die Kante hinaus. Loslassen vor dem Ziel: sie schrumpft und blendet aus.
 //  - Farbe: Windows-Akzentfarbe in der Fluent-Stufe fuers aktuelle Design (hell: AccentDark1,
 //    dunkel: AccentLight2). Hebt sie sich vom tatsaechlichen Hintergrund unter der Pille nicht genug
 //    ab (Kontrast < 3:1), wird die Stufe der Akzentpalette mit dem besten Kontrast genommen.
 //    Feine Haarlinie im Gegenton zur Pille. Wird bei jeder Geste neu gemessen.
-//  - Bewegung: Fluent-Kurven (decelerate rein, accelerate raus), Dauern 167/250 ms.
+//  - Bewegung: weich eingeblendet und dem Druck nachgefuehrt, sanft auslaufend (350 ms), Fluent accelerate raus (250 ms).
 //    Sind die Windows-Animationseffekte aus, erscheint/verschwindet sie ohne Animation.
 //
 // ENTFERNEN: diese Datei loeschen (oder Enabled = false setzen) und die Bridge neu starten.
@@ -20,17 +20,21 @@ public static class EdgeBar {
   public static bool FlashOnSwitch = false;   // Pille auch bei jedem normalen Wechsel kurz zeigen
 
   // Form (Pixel): startet wie der Windows-11-Indikator (4 x 16 px) und dehnt sich mit dem Druck deutlich
-  const double W0 = 4, W1 = 8, H0 = 16, H1 = 160, HSwitch = 176;
-  // Deckkraft bei Druck 0 / voll: von Anfang an deckend - halbdurchsichtig mischte sich die Pille mit dem
-  // Hintergrund und fiel vor mittelgrauem Grund unter 3:1 Kontrast (Befund 6); das Einblenden zeigt die Groesse
-  const double A0 = 1.0, A1 = 1.0;
+  const double W0 = 4, W1 = 8, H0 = 16, H1 = 112, HSwitch = 120;
+  // Deckkraft: blendet beim Erscheinen kurz ein und ist dann deckend - dauerhaft halbdurchsichtig mischte sich die
+  // Pille mit dem Hintergrund und fiel vor mittelgrauem Grund unter 3:1 Kontrast (Befund 6)
+  const double A1 = 1.0;
+  const double FadeInMs = 70;                 // Zeitkonstante des Einblendens
   const int Gap = 3;                          // Abstand der Pille zur Bildschirmkante
   const double SlideOut = 14;                 // so weit rutscht sie beim Wechsel durch die Kante
   const int Pad = 2;
+  // Erst ab diesem Druck (0..1) zeigen, damit blosses Beruehren des Rands nichts ausloest. Der Druck ist der
+  // kleinere Anteil aus Strecke und Dauer der Bridge: 0.55 = 330 Mauszaehler UND ca. 0,5 s Druecken
+  const double ShowAt = 0.55;
   const int IdleMs = 400;                     // so lange kein Druck -> zurueckziehen (wie FirstPushPauseMs der Bridge)
-  const double FollowMs = 60;                 // wie weich die Pille dem Druck folgt (Fluent decelerate)
-  const int HoldMs = 450;                     // nach dem Festlegen voll stehen bleiben (Bestaetigung)
-  const int SettleMs = 167, SlideMs = 250, ReleaseMs = 250;
+  const double FollowMs = 120;                // wie weich die Pille dem Druck folgt (groesser = sanfter)
+  const int HoldMs = 600;                     // ab dem Festlegen: sanft auf volle Laenge auslaufen, kurz stehen bleiben
+  const int SettleMs = 350, SlideMs = 250, ReleaseMs = 250;
 
   // ---------- Win32 ----------
   [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
@@ -92,17 +96,18 @@ public static class EdgeBar {
 
   // UI-Thread (aus Raw Input): Druck beim ersten Durchdruecken, f = 0..1
   public static void Progress(Rectangle screen, bool left, int y, double f) {
-    if (form == null) return;
+    if (form == null || f < ShowAt) return;   // eine noch sichtbare Pille zieht sich nach IdleMs zurueck
     scr = screen; leftEdge = left; cy = y;
     if (mode != Mode.Pressing) {              // neue Geste: Design, Akzent und Hintergrund frisch lesen
       ReadScale(); ReadTheme();
-      if (mode == Mode.Hidden) { shown = 0; w = W0; h = H0; a = A0; }
+      if (mode == Mode.Hidden) { shown = 0; w = W0; h = H0; a = 0; }
+      else shown = Math.Max(0, Math.Min(1, (h - H0) / (H1 - H0)));   // ab der sichtbaren Laenge weiter, ohne Sprung
       slide = 0;
       mode = Mode.Pressing;
     }
-    target = Math.Max(0, Math.Min(1, f));
+    target = Math.Max(0, Math.Min(1, (f - ShowAt) / (1 - ShowAt)));   // ab der Schwelle klein starten, voll = Wechsel
     lastProgressMs = clock.ElapsedMilliseconds;
-    if (!animations) shown = target;
+    if (!animations) { shown = target; a = A1; }
     Start();
   }
 
@@ -122,7 +127,9 @@ public static class EdgeBar {
   }
 
   // ---------- Animation ----------
-  static void Start() { lastTickMs = clock.ElapsedMilliseconds; Draw(); if (!timer.Enabled) timer.Start(); }
+  // Uhr nur beim Anlaufen stellen: jeder Mausimpuls ruft Start auf - sonst kaeme die Pille beim Druecken kaum voran
+  // und schoesse erst beim Wechsel auf volle Laenge
+  static void Start() { if (!timer.Enabled) { lastTickMs = clock.ElapsedMilliseconds; timer.Start(); } Draw(); }
 
   static void Animate(Mode m, double tw, double th, double ta, double ts, int ms) {
     mode = m; fromW = w; fromH = h; fromA = a; fromS = slide; toW = tw; toH = th; toA = ta; toS = ts;
@@ -140,12 +147,12 @@ public static class EdgeBar {
           break;
         }
         shown += (target - shown) * (1 - Math.Exp(-dt / FollowMs));   // exponentiell = Fluent "decelerate"
-        w = W0 + (W1 - W0) * shown; h = H0 + (H1 - H0) * shown; a = A0 + (A1 - A0) * shown;
+        w = W0 + (W1 - W0) * shown; h = H0 + (H1 - H0) * shown; a += (A1 - a) * (1 - Math.Exp(-dt / FadeInMs));
         break;
       case Mode.Holding: {
         long t = now - animStart;
-        if (animMs > 0) {                           // auf volle Groesse einschwingen (Fluent decelerate)
-          double e = Bezier(0.1, 0.9, 0.2, 1.0, Math.Min(1, t / (double)animMs));
+        if (animMs > 0) {                           // sanft auf volle Groesse auslaufen
+          double e = Bezier(0.3, 0.6, 0.3, 1.0, Math.Min(1, t / (double)animMs));
           w = fromW + (toW - fromW) * e; h = fromH + (toH - fromH) * e; a = fromA + (toA - fromA) * e;
         }
         if (t >= HoldMs) {

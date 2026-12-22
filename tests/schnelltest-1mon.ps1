@@ -72,10 +72,10 @@ Sleep-Tablet; Start-Sleep -m 1500; Wake; Start-Sleep -m 800   # frisches ~10-s-F
 $y = $LAPm.Y + [int]($LAPm.H * 0.5); $gx = $LAPm.R - 40; $gy = $y - 160
 [TH]::SetCursorPos($LAPm.X + [int]($LAPm.W / 2), $y) | Out-Null; Start-Sleep -m 300
 $base = [TH2]::Grab($gx, $gy, 40, 320)
-[TH]::SetCursorPos($LAPm.R - 1, $y) | Out-Null; Start-Sleep -m 50; $t1 = [TH]::Push(1, 0, 2, 450); Start-Sleep -m 60
+[TH]::SetCursorPos($LAPm.R - 1, $y) | Out-Null; Start-Sleep -m 50; $t1 = [TH]::Push(1, 0, 2, 750); Start-Sleep -m 60
 $mid = [TH2]::Grab($gx, $gy, 40, 320); [TH2]::Diff($base, $mid, 60); $pill = [TH2]::DiffCount; $capMid = [TH]::Captured()
 Start-Sleep -m 900
-P (Out-Case 'Q' 'Q-2' 'Rand-Anzeige beim ersten Festlegen' ($rs.Open -and $pill -gt 50 -and -not $capMid) "Seite nach Neuverbindung offen=$($rs.Open), $pill Pixel bei halbem Druck, eingefangen=$capMid")
+P (Out-Case 'Q' 'Q-2' 'Rand-Anzeige beim ersten Festlegen' ($rs.Open -and $pill -gt 50 -and -not $capMid) "Seite nach Neuverbindung offen=$($rs.Open), $pill Pixel kurz vor dem Wechsel, eingefangen=$capMid")
 $u = Run-Entry 'Q' 'Q-2' 'K3' $LAPm 'R' 3 'P3' 0.5 'V1' 2 'first' 'erstes Festlegen'; $j = Judge $u
 P (Out-Case 'Q' 'Q-2' 'erstes Festlegen mit bewusster Geste' $j[0] $(if ($j[0]) { 'Wechsel nach Geste, Rueckkehr richtig' } else { $j[1] }) $j[1])
 # Sperre gilt bei eingeschaltetem Display (bei aus ist jeder freie Rand erlaubt - eigener Fall in Q3). Ohne Netzteil geht

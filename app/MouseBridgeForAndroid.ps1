@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.9 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.10 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
@@ -107,8 +107,8 @@ public static class MouseBridgeForAndroid {
   // abgeschnitten. Darum hoechstens ~200 px pro Schritt, passend zum (eingemessenen) Faktor des Geraets.
   const int MaxPosStep = 100;
   static int PosStep { get { return Math.Max(10, Math.Min(MaxPosStep, (int)(200 / Gain))); } }
-  const int FirstPushCounts = 250;          // erstes Festlegen: so weit ueber den Rand hinaus schieben ...
-  const int FirstPushMinMs = 700;           // ... und mindestens so lange (bewusste Geste, kein Zufall)
+  const int FirstPushCounts = 600;          // erstes Festlegen: so weit ueber den Rand hinaus schieben ...
+  const int FirstPushMinMs = 900;           // ... und mindestens so lange (bewusste Geste, kein Zufall)
   const int FirstPushPauseMs = 400;         // kurzes Zoegern beim ersten Mal bricht nicht ab
   const int PushCounts = 6;                 // danach: minimales Weiterschieben am Rand genuegt
   const int Inset = 10;                     // Counts Abstand vom Geraeterand beim Eintritt (~20 px)
