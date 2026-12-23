@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.12 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.13 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid. Ein Protokoll schreibt sie nicht (nur fuer Tests, siehe Log).
@@ -368,9 +368,9 @@ public static class MouseBridgeForAndroid {
   }
 
   // ================= Symbol im Infobereich =================
-  // Einfarbiger Umriss wie die Windows-eigenen Symbole (WLAN, Mikrofon), der Zustand steckt in einem kleinen Zusatz:
-  // Tablet mit Zeiger davor = Geraet angekoppelt, d. h. verbunden und durch Hinueberfahren an einer Seite festgelegt;
-  // sonst nur das Tablet (auch wenn es nur im Hintergrund verbunden ist).
+  // Einfarbiger Umriss wie die Windows-eigenen Symbole (WLAN, Mikrofon): Tablet mit Mauszeiger davor. Der Zeiger ist immer
+  // kraeftig, der Zustand steckt im Tablet: kraeftig = Geraet angekoppelt, d. h. verbunden und durch Hinueberfahren an einer
+  // Seite festgelegt; sonst blass (auch wenn es nur im Hintergrund verbunden ist).
   // Schwarz auf heller, weiss auf dunkler Taskleiste. Als Vektor gezeichnet, daher bei jeder Skalierung scharf.
   // Raster 16 x 16 mit Linienstaerke 1 - dieselbe wie in der Windows-Symbolschrift "Segoe Fluent Icons".
   static readonly object trayIconLk = new object();   // Status kommt aus der Hauptschleife, hell/dunkel aus dem UI-Thread
@@ -381,7 +381,7 @@ public static class MouseBridgeForAndroid {
     using (Bitmap big = new Bitmap(size * S, size * S, System.Drawing.Imaging.PixelFormat.Format32bppArgb)) {
       using (Graphics g = Graphics.FromImage(big))
       using (System.Drawing.Drawing2D.GraphicsPath tablet = new System.Drawing.Drawing2D.GraphicsPath())
-      using (Pen line = new Pen(Color.White, 1f), gap = new Pen(Color.Transparent, 2.6f), edge = new Pen(Color.White, 0.4f)) {
+      using (Pen line = new Pen(Color.FromArgb(coupled ? 255 : 102, Color.White), 1f), gap = new Pen(Color.Transparent, 2.6f), edge = new Pen(Color.White, 0.4f)) {
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;   // Koordinate 0 = Pixelrand
         g.ScaleTransform(size * S / 16f, size * S / 16f);
@@ -389,14 +389,12 @@ public static class MouseBridgeForAndroid {
         tablet.AddArc(0.5f, 1.5f, 3, 3, 180, 90); tablet.AddArc(11.5f, 1.5f, 3, 3, 270, 90);
         tablet.AddArc(11.5f, 8.5f, 3, 3, 0, 90); tablet.AddArc(0.5f, 8.5f, 3, 3, 90, 90); tablet.CloseFigure();
         g.DrawPath(line, tablet);
-        if (coupled) {
-          PointF[] arrow = { new PointF(8.2f, 6.5f), new PointF(8.2f, 14.42f), new PointF(10.14f, 12.69f), new PointF(11.37f, 15.5f),
-                             new PointF(12.74f, 14.92f), new PointF(11.51f, 12.19f), new PointF(14.1f, 12.04f) };
-          g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;    // freier Rand um den Zeiger
-          g.FillPolygon(Brushes.Transparent, arrow); g.DrawPolygon(gap, arrow);
-          g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
-          g.FillPolygon(Brushes.White, arrow); g.DrawPolygon(edge, arrow);
-        }
+        PointF[] arrow = { new PointF(8.2f, 6.5f), new PointF(8.2f, 14.42f), new PointF(10.14f, 12.69f), new PointF(11.37f, 15.5f),
+                           new PointF(12.74f, 14.92f), new PointF(11.51f, 12.19f), new PointF(14.1f, 12.04f) };
+        g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;    // freier Rand um den Zeiger
+        g.FillPolygon(Brushes.Transparent, arrow); g.DrawPolygon(gap, arrow);
+        g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+        g.FillPolygon(Brushes.White, arrow); g.DrawPolygon(edge, arrow);
       }
       for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
         int sum = 0; for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) sum += big.GetPixel(x * S + i, y * S + j).A;

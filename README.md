@@ -1,4 +1,4 @@
-# Mouse Bridge for Android 1.0.12
+# Mouse Bridge for Android 1.0.13
 
 Use the mouse and keyboard of your Windows PC seamlessly on an Android device – tablet or phone – as if it were
 another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
@@ -73,6 +73,7 @@ Full notes and downloads: [Releases page](https://github.com/fivehead10518/mouse
 
 | Version | Date | Highlights |
 |---|---|---|
+| [1.0.13](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.13) | 2026-12-23 | Notification-area icon always shows the pointer; the tablet behind it is faint until you have moved the mouse over to the device |
 | [1.0.12](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.12) | 2026-12-23 | Tray menu shows the paired device and whether it is connected; the bridge no longer writes a log |
 | 1.0.11 | 2026-12-23 | New notification-area icon in the style of the Windows icons: a tablet outline, with a pointer in front of it once you have moved the mouse over to the device; black or white to match the taskbar, sharp at every display scale |
 | [1.0.10](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.10) | 2026-12-22 | Edge indicator appears only after a deliberate push and grows smoothly instead of jumping to full length; setting the side takes a longer push, so brushing the screen edge no longer triggers it |
