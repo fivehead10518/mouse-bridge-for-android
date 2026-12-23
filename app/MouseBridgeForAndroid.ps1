@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.10 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.11 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
@@ -362,6 +362,85 @@ public static class MouseBridgeForAndroid {
   }
   static void UpdateStatus() {
     try { if (tray != null) tray.Text = StatusText(); } catch { }
+    UpdateTrayIcon();
+  }
+
+  // ================= Symbol im Infobereich =================
+  // Einfarbiger Umriss wie die Windows-eigenen Symbole (WLAN, Mikrofon), der Zustand steckt in einem kleinen Zusatz:
+  // Tablet mit Zeiger davor = Geraet angekoppelt, d. h. verbunden und durch Hinueberfahren an einer Seite festgelegt;
+  // sonst nur das Tablet (auch wenn es nur im Hintergrund verbunden ist).
+  // Schwarz auf heller, weiss auf dunkler Taskleiste. Als Vektor gezeichnet, daher bei jeder Skalierung scharf.
+  // Raster 16 x 16 mit Linienstaerke 1 - dieselbe wie in der Windows-Symbolschrift "Segoe Fluent Icons".
+  static readonly object trayIconLk = new object();   // Status kommt aus der Hauptschleife, hell/dunkel aus dem UI-Thread
+  static Icon trayIcon; static string trayIconKey = "";
+  static Bitmap DrawTrayIcon(int size, Color color, bool coupled) {
+    const int S = 8;                                   // 8-fach groesser zeichnen, dann mitteln: exakte Linienstaerke bei jeder Groesse
+    Bitmap b = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+    using (Bitmap big = new Bitmap(size * S, size * S, System.Drawing.Imaging.PixelFormat.Format32bppArgb)) {
+      using (Graphics g = Graphics.FromImage(big))
+      using (System.Drawing.Drawing2D.GraphicsPath tablet = new System.Drawing.Drawing2D.GraphicsPath())
+      using (Pen line = new Pen(Color.White, 1f), gap = new Pen(Color.Transparent, 2.6f), edge = new Pen(Color.White, 0.4f)) {
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;   // Koordinate 0 = Pixelrand
+        g.ScaleTransform(size * S / 16f, size * S / 16f);
+        gap.LineJoin = edge.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+        tablet.AddArc(0.5f, 1.5f, 3, 3, 180, 90); tablet.AddArc(11.5f, 1.5f, 3, 3, 270, 90);
+        tablet.AddArc(11.5f, 8.5f, 3, 3, 0, 90); tablet.AddArc(0.5f, 8.5f, 3, 3, 90, 90); tablet.CloseFigure();
+        g.DrawPath(line, tablet);
+        if (coupled) {
+          PointF[] arrow = { new PointF(8.2f, 6.5f), new PointF(8.2f, 14.42f), new PointF(10.14f, 12.69f), new PointF(11.37f, 15.5f),
+                             new PointF(12.74f, 14.92f), new PointF(11.51f, 12.19f), new PointF(14.1f, 12.04f) };
+          g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;    // freier Rand um den Zeiger
+          g.FillPolygon(Brushes.Transparent, arrow); g.DrawPolygon(gap, arrow);
+          g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+          g.FillPolygon(Brushes.White, arrow); g.DrawPolygon(edge, arrow);
+        }
+      }
+      for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+        int sum = 0; for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) sum += big.GetPixel(x * S + i, y * S + j).A;
+        b.SetPixel(x, y, Color.FromArgb((sum + S * S / 2) / (S * S), color));
+      }
+    }
+    return b;
+  }
+  // Bitmap -> Icon ueber eine ICO-Datei im Speicher. Nicht Bitmap.GetHicon: das liefert die Farben schon mit der
+  // Deckkraft verrechnet, die Taskleiste verrechnet sie nochmals - weisse Kanten wuerden zu dunkel und zu duenn.
+  static Icon ToIcon(Bitmap b) {
+    int n = b.Width, maskLen = (n + 31) / 32 * 4 * n, len = 40 + n * n * 4 + maskLen;
+    using (MemoryStream ms = new MemoryStream())
+    using (BinaryWriter w = new BinaryWriter(ms)) {
+      w.Write((short)0); w.Write((short)1); w.Write((short)1);                                      // ICONDIR
+      w.Write((byte)(n < 256 ? n : 0)); w.Write((byte)(n < 256 ? n : 0)); w.Write((short)0);        // ICONDIRENTRY
+      w.Write((short)1); w.Write((short)32); w.Write(len); w.Write(22);
+      w.Write(40); w.Write(n); w.Write(n * 2); w.Write((short)1); w.Write((short)32);               // BITMAPINFOHEADER
+      w.Write(0); w.Write(n * n * 4 + maskLen); w.Write(0); w.Write(0); w.Write(0); w.Write(0);
+      for (int y = n - 1; y >= 0; y--) for (int x = 0; x < n; x++) w.Write(b.GetPixel(x, y).ToArgb());   // BGRA, von unten nach oben
+      w.Write(new byte[maskLen]);
+      w.Flush(); ms.Position = 0;
+      return new Icon(ms, n, n);
+    }
+  }
+  static bool TaskbarDark() {
+    object v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 1);
+    return v is int && (int)v == 0;
+  }
+  static void UpdateTrayIcon() {
+    lock (trayIconLk) {
+      if (tray == null) return;
+      try {
+        int dpi = PrimaryDpi(), size = Math.Max(16, (int)Math.Round(16 * (dpi > 0 ? dpi : 96) / 96.0));
+        bool coupled = connected && side != Unknown;
+        // Kontrastdesign: Textfarbe des Designs statt schwarz/weiss
+        Color color = SystemInformation.HighContrast ? SystemColors.WindowText : TaskbarDark() ? Color.White : Color.Black;
+        string key = size + "|" + color.ToArgb() + "|" + coupled;
+        if (key == trayIconKey) return;
+        Icon neu, old = trayIcon;
+        using (Bitmap b = DrawTrayIcon(size, color, coupled)) neu = ToIcon(b);
+        tray.Icon = neu;
+        trayIcon = neu; trayIconKey = key;
+        if (old != null) old.Dispose();                // erst freigeben, wenn das neue gesetzt ist
+      } catch (Exception e) { Log(L("Symbol im Infobereich: ", "Tray icon: ") + e.Message); }
+    }
   }
 
   // ================= Monitore und Raender =================
@@ -384,6 +463,7 @@ public static class MouseBridgeForAndroid {
     lock (lk) { screenNames = n; screens = r; }
     string d = ""; for (int i = 0; i < r.Length; i++) d += " [" + n[i] + " " + r[i].X + "," + r[i].Y + " " + r[i].Width + "x" + r[i].Height + "]";
     Log(L("Monitore:", "Monitors:") + d);
+    UpdateTrayIcon();                         // Skalierung kann sich geaendert haben
     int pd = PrimaryDpi();
     if (scrcpyDpi != 0 && pd != 0 && pd != scrcpyDpi && !scrcpyRestartPending) { scrcpyRestartWhy = L("Skalierung des Hauptmonitors geaendert - sonst bliebe der Windows-Zeiger auf dem Geraet sichtbar", "main monitor scaling changed - otherwise the Windows pointer would stay visible on the device"); scrcpyRestartPending = true; Log(L("Skalierung Hauptmonitor ", "Main monitor scaling ") + scrcpyDpi * 100 / 96 + " % -> " + pd * 100 / 96 + " %"); }
     if (side != Unknown) {
@@ -1525,9 +1605,7 @@ public static class MouseBridgeForAndroid {
     try {
       int build; object b = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", "0");
       if (!int.TryParse(b as string, out build) || build < 18362) return;
-      object v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 1);
-      bool dark = v is int && (int)v == 0;
-      SetPreferredAppMode(dark ? 2 : 0);        // 2 = dunkel, 0 = Standard (hell)
+      SetPreferredAppMode(TaskbarDark() ? 2 : 0);        // 2 = dunkel, 0 = Standard (hell)
       FlushMenuThemes();
     } catch { }
   }
@@ -1562,6 +1640,7 @@ public static class MouseBridgeForAndroid {
     snoozeTimer = new System.Threading.Timer(delegate { HideDebugNote(); }, null, SnoozeCheckMs, SnoozeCheckMs);
     Thread t = new Thread(Loop); t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start();
     tray = new NotifyIcon();
+    // Farbiges Programmsymbol nur als Rueckfall; UpdateStatus setzt gleich das einfarbige (siehe UpdateTrayIcon).
     // Symbol in der Groesse fuer kleine Symbole bei der aktuellen Skalierung laden (scharf statt herunterskaliert)
     try { tray.Icon = new Icon(Path.Combine(Dir, "icon.ico"), SystemInformation.SmallIconSize); } catch { tray.Icon = SystemIcons.Application; }
     tray.ContextMenu = BuildMenu();
@@ -1570,8 +1649,8 @@ public static class MouseBridgeForAndroid {
       if (e.Button != MouseButtons.Left) return;
       try { typeof(NotifyIcon).GetMethod("ShowContextMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(tray, null); } catch { }
     };
-    ApplyMenuTheme();
-    Microsoft.Win32.SystemEvents.UserPreferenceChanged += delegate { ApplyMenuTheme(); };   // hell/dunkel umgeschaltet
+    ApplyMenuTheme(); UpdateTrayIcon();
+    Microsoft.Win32.SystemEvents.UserPreferenceChanged += delegate { ApplyMenuTheme(); UpdateTrayIcon(); };   // hell/dunkel umgeschaltet
     tray.Visible = true;
     UpdateStatus();
     if (TabletSerial == "") {                   // erster Start: Assistent gleich oeffnen
