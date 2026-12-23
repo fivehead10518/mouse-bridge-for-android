@@ -20,8 +20,11 @@ function PtrState { $o = (Adb 'shell "dumpsys SurfaceFlinger 2>/dev/null | grep 
   [pscustomobject]@{ A = $(if ($o -match 'alpha=([0-9.e-]+)') { [double]$Matches[1] } else { -1 }); P = $(if ($sn) { "$($sn.X),$($sn.Y)" } else { '?' }) } }
 
 "#### SCHNELLTEST $(Get-Date -f 'dd.MM. HH:mm:ss')" | Add-Content $PROG
-$tStart = Get-Date; $mk0 = LogMark
-$stay0 = (Adb 'shell settings get global stay_on_while_plugged_in' | Out-String).Trim(); Adb 'shell svc power stayon true' | Out-Null
+Start-BridgeLog; $tStart = Get-Date; $mk0 = LogMark
+$stay0 = ''; $stayErg = $null
+try {   # finally am Dateiende setzt "Aktiv lassen" auch nach einem Abbruch zurueck
+$stay0 = Start-StayOn
+if ($stay0 -ne '0') { P "   ACHTUNG: stay_on beim Start '$stay0' statt 0 - evtl. Rest eines frueheren Laufs; das Tablet schlaeft damit im Dock nicht ein" }
 $vol0 = $null; $o = Adb 'shell cmd media_session volume --stream 3 --get'; if ($o -match 'volume is (\d+)') { $vol0 = [int]$Matches[1] }   # am Ende wiederherstellen
 $pw = (Adb 'shell "dumpsys battery | grep -cE ''(AC|USB|Wireless|Dock) powered: true''"' | Out-String).Trim()
 P "== Schnelltest $(Set-Config 'K3')  (vorher stay_on=$stay0; Tablet am Netzteil: $(if ($pw -ne '0') { 'ja, wird wach gehalten' } else { 'NEIN - wach halten wirkt nicht, der Sperrbildschirm geht nach ~10 s aus; der Test weckt vor displayabhaengigen Schritten selbst' }))"
@@ -240,10 +243,14 @@ Phase 'Q9: Zustand' 'beendet'
 
 # ---------- Ausgangszustand ----------
 Phase 'Wiederherstellen' 'startet'
-Adb "shell settings put global stay_on_while_plugged_in $stay0" | Out-Null
+$stayErg = Restore-StayOn $stay0
 Adb 'shell "settings put system user_rotation 3; settings put system accelerometer_rotation 1"' | Out-Null
 $v = -1; if ($null -ne $vol0) { Adb "shell cmd media_session volume --stream 3 --set $vol0" | Out-Null; $o = Adb 'shell cmd media_session volume --stream 3 --get'; if ($o -match 'volume is (\d+)') { $v = [int]$Matches[1] } }
 [TH]::SetCursorPos(1152, 768) | Out-Null
-P "== Schnelltest fertig nach $([int]((Get-Date) - $tStart).TotalMinutes) min | stay_on zurueck auf $stay0, Drehung automatisch, Lautstaerke $v (vorher $vol0)"
+P "== Schnelltest fertig nach $([int]((Get-Date) - $tStart).TotalMinutes) min | $stayErg, Drehung automatisch, Lautstaerke $v (vorher $vol0)"
 Phase 'Wiederherstellen' 'beendet'
 "#### ALLES FERTIG $(Get-Date -f HH:mm:ss)" | Add-Content $PROG
+} finally {
+  if (-not $stayErg) { $stayErg = Restore-StayOn $stay0; P "== Schnelltest ABGEBROCHEN | $stayErg" }
+  Stop-BridgeLog
+}

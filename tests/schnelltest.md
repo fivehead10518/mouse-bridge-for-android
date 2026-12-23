@@ -9,6 +9,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File schnelltest.ps1
 
 Ergebnisse: `progress.txt` (Verlauf) und `ergebnisse.csv` (jede Messung). Bausteine: `harness.ps1` (Maus, Tablet-Abfragen,
 Protokoll), `harness2.ps1`, `config.ps1` (Monitor-Anordnungen), `entry.ps1` (ein Wechsel mit Messung).
+Die Bridge schreibt nur während eines Tests ein Protokoll: Die Skripte legen dafür `log.on` in
+`%LOCALAPPDATA%\MouseBridgeForAndroid` an und entfernen die Datei am Ende wieder.
 
 **Rahmen:** Windows entsperrt, Monitor oben (K3), Laptop und Tablet am Netzteil. Während des Tests hält „wach bleiben
 beim Laden“ das gesperrte Tablet an; danach wird es zurückgestellt, ebenso automatische Drehung und Lautstärke (auf den

@@ -19,8 +19,10 @@ $cfgFile = Join-Path $env:APPDATA 'MouseBridgeForAndroid\settings.ini'
 $logFile = Join-Path $env:LOCALAPPDATA 'MouseBridgeForAndroid\keep-unlocked.log'
 $opp = [Guid]'00001105-0000-1000-8000-00805f9b34fb'           # OBEX Object Push
 
+# Only for test runs: writes nothing unless the file log.on exists next to the log
 function Write-Log([string]$m) {
     try {
+        if (-not (Test-Path (Join-Path (Split-Path $logFile) 'log.on'))) { return }
         if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 200KB) { Remove-Item $logFile -Force }
         Add-Content $logFile ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $m) -Encoding UTF8
     } catch { }

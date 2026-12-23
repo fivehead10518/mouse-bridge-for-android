@@ -1,7 +1,7 @@
-﻿# Mouse Bridge for Android 1.0.11 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.0.12 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
-#    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid, das Log in %LOCALAPPDATA%.
+#    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid. Ein Protokoll schreibt sie nicht (nur fuer Tests, siehe Log).
 #  - Erstes Mal nach dem Verbinden: Maus am linken oder rechten Rand eines beliebigen Monitors (dort, wo kein
 #    anderer Monitor anschliesst) deutlich "durchdruecken"
 #    -> diese Kante an diesem Monitor ist ab jetzt die Geraeteseite.
@@ -33,7 +33,7 @@
 # anzeigen" aus (show_ime_with_hard_keyboard = 0), damit beim Tippen per PC-Tastatur keine Bildschirmtastatur aufgeht.
 
 $dir     = Split-Path -Parent $MyInvocation.MyCommand.Path
-$dataDir = Join-Path $env:LOCALAPPDATA 'MouseBridgeForAndroid'          # Log, zuletzt bekannte Adresse
+$dataDir = Join-Path $env:LOCALAPPDATA 'MouseBridgeForAndroid'          # zuletzt bekannte Adresse
 $cfgDir  = Join-Path $env:APPDATA 'MouseBridgeForAndroid'               # gekoppeltes Geraet, eingemessener Faktor
 New-Item -ItemType Directory -Force $dataDir, $cfgDir | Out-Null
 
@@ -325,8 +325,10 @@ public static class MouseBridgeForAndroid {
   static long returnTicks;
   static int W0 = 1600, H0 = 2560;          // physisches Panel (Rohkoordinaten von dumpsys)
 
+  // Protokoll nur fuer die Testskripte: geschrieben wird ausschliesslich, solange die Datei log.on in DataDir liegt
   static void Log(string s) {
     try {
+      if (!File.Exists(Path.Combine(DataDir, "log.on"))) return;
       string f = Path.Combine(DataDir, "MouseBridgeForAndroid.log");
       if (File.Exists(f) && new FileInfo(f).Length > 512 * 1024) {   // nicht loeschen, sondern eine Generation aufheben
         string old = Path.Combine(DataDir, "MouseBridgeForAndroid.old.log");
@@ -1585,16 +1587,21 @@ public static class MouseBridgeForAndroid {
   // Echtes Windows-Menue (Win32, ueber ContextMenu) statt eines nachgezeichneten .NET-Menues: Windows zeichnet es
   // selbst im aktuellen Stil (Windows 11: abgerundete Ecken, Abstaende, Hervorhebung). Nur Befehle, Satzanfang gross,
   // "…" bei Befehlen, die ein Fenster oeffnen; Beenden zuletzt, durch eine Trennlinie abgesetzt.
+  // Erste Zeile: Zustand der Verbindung (ausgegraut, nur Anzeige), wie im Menue von Phonecast
+  static string MenuState() {
+    if (TabletSerial == "") return L("Kein Gerät gekoppelt", "No device paired");
+    if (!connected) return L("Gerät nicht verbunden", "Device not connected");
+    return (TabletModel != "" ? TabletModel : L("Gerät", "Device")) + L(" verbunden", " connected");
+  }
   static ContextMenu BuildMenu() {
+    MenuItem miState = new MenuItem(MenuState()) { Enabled = false };
     MenuItem miPair = new MenuItem(L("Gerät koppeln…", "Pair device…"), delegate { ShowPairing(); });
     // Seite neu festlegen: danach legt das naechste bewusste Durchdruecken an einem freien Monitorrand sie fest
     MenuItem miReset = new MenuItem(L("Seite neu festlegen", "Reset device side"), delegate {
       SetSide(Unknown, Rectangle.Empty, L("Tray-Menue - erstes Durchdruecken legt sie neu fest", "tray menu - the next deliberate push sets it again")); });
-    MenuItem miLog = new MenuItem(L("Protokoll anzeigen", "Show log"), delegate {
-      try { Process.Start("notepad.exe", "\"" + Path.Combine(DataDir, "MouseBridgeForAndroid.log") + "\""); } catch { } });
     MenuItem miExit = new MenuItem(L("Beenden", "Exit"), delegate { Application.Exit(); });
-    ContextMenu m = new ContextMenu(new MenuItem[] { miPair, miReset, miLog, new MenuItem("-"), miExit });
-    m.Popup += delegate { miReset.Enabled = connected && side != Unknown; };
+    ContextMenu m = new ContextMenu(new MenuItem[] { miState, new MenuItem("-"), miPair, miReset, new MenuItem("-"), miExit });
+    m.Popup += delegate { miState.Text = MenuState(); miReset.Enabled = connected && side != Unknown; };
     return m;
   }
   // Menues hell oder dunkel wie die Windows-eigenen Menues im Infobereich (Einstellung "Windows-Modus").

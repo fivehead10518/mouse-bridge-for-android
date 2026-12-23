@@ -145,6 +145,31 @@ function Adb([string]$cmd, [int]$t = 8000) {
   $p = [Diagnostics.Process]::Start($psi); $o = $p.StandardOutput.ReadToEndAsync()
   if (-not $p.WaitForExit($t)) { try { $p.Kill() } catch {}; return '' }; return $o.Result
 }
+# "Aktiv lassen" (stay_on_while_plugged_in) fuer die Testdauer einschalten; gibt den vorherigen Wert zurueck ('' = nicht lesbar,
+# dann bleibt die Option unberuehrt)
+function Start-StayOn {
+  $v = (Adb 'shell settings get global stay_on_while_plugged_in' | Out-String).Trim()
+  if ($v -eq 'null') { $v = '0' }
+  if ($v -notmatch '^\d+$') { return '' }
+  Adb 'shell svc power stayon true' | Out-Null
+  $v
+}
+# Zuruecksetzen und zuruecklesen; ohne Verbindung bis zu $sec Sekunden neu versuchen. Am 28.11.2026 war das Tablet am Testende
+# nicht erreichbar: die Option blieb an, und das Tablet schlief im Dock wochenlang nicht mehr ein. Gibt den Text fuers Protokoll zurueck.
+function Restore-StayOn([string]$v, [int]$sec = 60) {
+  if ($v -eq '') { return 'stay_on nicht veraendert (war beim Start nicht lesbar)' }
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  while ($true) {
+    try {
+      Adb "shell settings put global stay_on_while_plugged_in $v" | Out-Null
+      if ((Adb 'shell settings get global stay_on_while_plugged_in' | Out-String).Trim() -eq $v) { return "stay_on zurueck auf $v (geprueft)" }
+    } catch { }
+    if ($sw.Elapsed.TotalSeconds -ge $sec) { break }
+    Start-Sleep 2
+    try { Adb "connect $(Ser)" | Out-Null } catch { }
+  }
+  "FEHLER: stay_on NICHT auf $v zurueckgesetzt - Tablet nicht erreichbar. Von Hand: Entwickleroptionen > Aktiv lassen aus"
+}
 function Screens {
   # Forms cached die Monitorliste bis WM_DISPLAYCHANGE - ohne Message-Pump bleibt sie sonst alt
   $fld = [System.Windows.Forms.Screen].GetField('screens', [Reflection.BindingFlags]'NonPublic,Static'); if ($fld) { $fld.SetValue($null, $null) }
@@ -174,6 +199,9 @@ function Sleep-Tablet { Adb 'shell input keyevent KEYCODE_SLEEP' | Out-Null }
 function Set-Rotation($r) { Adb "shell `"settings put system accelerometer_rotation 0; settings put system user_rotation $r`"" | Out-Null }
 function Rotation { $s = Snap; if ($s) { $s.R } else { -1 } }
 # Bridge-Log ab Markierung
+# Die Bridge schreibt ihr Protokoll nur, solange log.on existiert - fuer die Testdauer ein-, danach wieder ausschalten
+function Start-BridgeLog { New-Item -ItemType File -Force "$DD\log.on" | Out-Null; if (-not (Test-Path $LOGF)) { New-Item -ItemType File $LOGF | Out-Null } }
+function Stop-BridgeLog { Remove-Item "$DD\log.on" -Force -ErrorAction SilentlyContinue }
 function LogMark { (Get-Item $LOGF).Length }
 function LogSince($mark) {
   $fs = [IO.File]::Open($LOGF, 'Open', 'Read', 'ReadWrite'); try { if ($fs.Length -lt $mark) { $mark = 0 }; $fs.Seek($mark, 'Begin') | Out-Null; $sr = New-Object IO.StreamReader($fs); $t = $sr.ReadToEnd() } finally { $fs.Close() }

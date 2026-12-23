@@ -1,4 +1,4 @@
-# Mouse Bridge for Android 1.0.11
+# Mouse Bridge for Android 1.0.12
 
 Use the mouse and keyboard of your Windows PC seamlessly on an Android device – tablet or phone – as if it were
 another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
@@ -59,11 +59,10 @@ on the device under *Settings → Security & privacy → More security & privacy
   longer use the bridge, turn off Wireless debugging and the developer options again.
 - No data is sent to the internet – everything runs locally between the PC and the device.
 - Stored: the paired device (serial number, model name) and one measured value in
-  `%APPDATA%\MouseBridgeForAndroid\settings.ini`, the last address and logs in `%LOCALAPPDATA%\MouseBridgeForAndroid\`.
+  `%APPDATA%\MouseBridgeForAndroid\settings.ini`, the last address in `%LOCALAPPDATA%\MouseBridgeForAndroid\`. No log is written.
 
 ## Troubleshooting
 
-- Right-click the tray icon → *Show log*.
 - Device not found: is *Wireless debugging* still on? (Android sometimes turns it off after a Wi-Fi change.) Are the
   PC and the device on the same network?
 - Side set wrong: right-click → *Reset device side*.
@@ -74,7 +73,8 @@ Full notes and downloads: [Releases page](https://github.com/fivehead10518/mouse
 
 | Version | Date | Highlights |
 |---|---|---|
-| [1.0.11](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.11) | 2026-12-23 | New notification-area icon in the style of the Windows icons: a tablet outline, with a pointer in front of it once you have moved the mouse over to the device; black or white to match the taskbar, sharp at every display scale |
+| [1.0.12](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.12) | 2026-12-23 | Tray menu shows the paired device and whether it is connected; the bridge no longer writes a log |
+| 1.0.11 | 2026-12-23 | New notification-area icon in the style of the Windows icons: a tablet outline, with a pointer in front of it once you have moved the mouse over to the device; black or white to match the taskbar, sharp at every display scale |
 | [1.0.10](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.10) | 2026-12-22 | Edge indicator appears only after a deliberate push and grows smoothly instead of jumping to full length; setting the side takes a longer push, so brushing the screen edge no longer triggers it |
 | [1.0.9](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.9) | 2026-12-20 | Finds the device again after its IP address changed while adb runs on the fixed port 5555 |
 | [1.0.8](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.8) | 2026-12-10 | No more empty "scrcpy" button in the taskbar (it could appear whenever the bridge connected, e.g. after standby); an update no longer cuts off other programs that use adb, such as Android Screen Mirror |

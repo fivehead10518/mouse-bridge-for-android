@@ -20,6 +20,7 @@ $f = Join-Path $env:TEMP 'amb_net.sh'; [IO.File]::WriteAllText($f, ($sh -replace
 & $adb -s $ser push $f /data/local/tmp/amb_net.sh | Out-Null
 $before = (& $adb -s $ser shell "echo ip=`$(ip -4 addr show wlan0 | grep -oE 'inet [0-9.]+' | cut -d' ' -f2) adbwifi=`$(settings get global adb_wifi_enabled) port=`$(getprop service.adb.tls.port)") -join ''
 "Vorher: Adresse der Bridge $($ser -replace '\d+\.\d+\.\d+\.(\d+)', 'x.x.x.$1'), Tablet $($before -replace '\d+\.\d+\.\d+\.(\d+)', 'x.x.x.$1')"
+New-Item -ItemType File -Force "$DD\log.on" | Out-Null; if (-not (Test-Path $log)) { New-Item -ItemType File $log | Out-Null }   # Bridge-Protokoll nur fuer die Messung
 $n0 = (Get-Content $log).Count
 & $adb -s $ser shell "setsid nohup sh /data/local/tmp/amb_net.sh > /dev/null 2>&1 < /dev/null &" | Out-Null
 $t0 = Get-Date
@@ -32,6 +33,7 @@ while ($sw.Elapsed.TotalSeconds -lt ($OffSec + $MaxWaitSec)) {
 function Rel($line) { if ($line -match '^(\d\d:\d\d:\d\d\.\d+)') { $t = [datetime]::ParseExact($Matches[1], 'HH:mm:ss.fff', $null); $d = $t - $t0.Date.Add($t0.TimeOfDay); "{0,6:F1} s" -f (($t.TimeOfDay - $t0.TimeOfDay).TotalSeconds) } }
 "--- Bridge (Zeit ab Ausschalten):"
 Get-Content $log | Select-Object -Skip $n0 | Where-Object { $_ -match 'Verbindung verloren|nicht gefunden|Verbunden mit' } | ForEach-Object { "  $(Rel $_)  " + (($_ -replace '^\S+\s+', '') -replace '\d+\.\d+\.\d+\.(\d+):(\d+)', 'x.x.x.$1:$2') }
+Remove-Item "$DD\log.on" -Force -ErrorAction SilentlyContinue
 if (-not $back) { "  NICHT wieder verbunden innerhalb von $($OffSec + $MaxWaitSec) s" }
 Start-Sleep 2
 $dev = & $adb -s ((Get-Content "$DD\last-address.txt").Trim()) shell "cat /data/local/tmp/amb_net.log; rm -f /data/local/tmp/amb_net.log /data/local/tmp/amb_net.sh; pkill -f amb_net.sh" 2>&1
