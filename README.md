@@ -1,4 +1,4 @@
-# Mouse Bridge for Android 1.1.0
+# Mouse Bridge for Android 1.2.0
 
 Use the mouse and keyboard of your Windows PC seamlessly on an Android device – tablet or phone – as if it were
 another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
@@ -62,6 +62,8 @@ on the device under *Settings → Security & privacy → More security & privacy
   (TLS 1.2, both sides check each other's certificate). For the tunnel, Mouse Bridge starts a small helper on the device – no app is
   installed – and opens adb's port 5555 there. That port stays open until the device restarts and only lets in PCs you
   have allowed; Mouse Bridge itself does not use it over the network, except once to switch over devices set up on port 5555. The keys are in `%LOCALAPPDATA%\AdbTunnel`.
+- For the edge animation, Mouse Bridge reads the strip of the screen next to the edge while the animation is visible. The picture stays
+  in memory and is discarded afterwards. The animation itself does not appear in screenshots or screen recordings.
 - No data is sent to the internet – everything runs locally between the PC and the device.
 - Stored: the paired device (serial number, model name) and one measured value in
   `%APPDATA%\MouseBridgeForAndroid\settings.ini`, the last address in `%LOCALAPPDATA%\MouseBridgeForAndroid\`. No log is written.
@@ -80,6 +82,7 @@ Full notes and downloads: [Releases page](https://github.com/fivehead10518/mouse
 
 | Version | Date | Highlights |
 |---|---|---|
+| [1.2.0](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.2.0) | 2026-12-24 | New edge animation when the side is set: the screen edge gives way under the pointer and opens in a wave once the mouse is on the device; setting the side works better on touchpads; the side is open again whenever the device display was off |
 | [1.1.0](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.1.0) | 2026-12-24 | Every network connection is encrypted, on a fixed port that is found again after an address change; devices set up on port 5555 are switched over automatically; smoother pointer over Wi-Fi |
 | [1.0.13](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.13) | 2026-12-23 | Notification-area icon always shows the pointer; the tablet behind it is faint until you have moved the mouse over to the device |
 | [1.0.12](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.12) | 2026-12-23 | Tray menu shows the paired device and whether it is connected; the bridge no longer writes a log |
