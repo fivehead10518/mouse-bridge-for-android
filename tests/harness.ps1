@@ -138,7 +138,13 @@ public static class TH {
 [TH]::timeBeginPeriod(1) | Out-Null
 Add-Type -AssemblyName System.Windows.Forms
 
-function Ser { (Get-Content "$DD\last-address.txt").Trim() }
+# Ziel der Bridge: seit 1.1.0 der verschluesselte Tunnel (127.0.0.1:<Port>), sonst die zuletzt benutzte Adresse
+function Ser {
+  if ($Global:SerNow -and ((& $ADB -s $Global:SerNow get-state 2>$null) -eq 'device')) { return $Global:SerNow }
+  $want = (Select-String "$env:APPDATA\MouseBridgeForAndroid\settings.ini" -Pattern '^Serial=(.+)$').Matches[0].Groups[1].Value.Trim()
+  foreach ($l in (& $ADB devices)) { if ($l -match '^(127\.0\.0\.1:\d+)\s+device' ) { $t = $Matches[1]; if ("$(& $ADB -s $t shell getprop ro.serialno 2>$null)".Trim() -eq $want) { return ($Global:SerNow = $t) } } }
+  (Get-Content "$DD\last-address.txt").Trim()
+}
 function Adb([string]$cmd, [int]$t = 8000) {
   $psi = New-Object Diagnostics.ProcessStartInfo $ADB, ("-s " + (Ser) + " " + $cmd)
   $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true

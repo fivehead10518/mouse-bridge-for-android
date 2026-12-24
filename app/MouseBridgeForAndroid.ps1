@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.0.13 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.1.0 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid. Ein Protokoll schreibt sie nicht (nur fuer Tests, siehe Log).
@@ -844,7 +844,7 @@ public static class MouseBridgeForAndroid {
 
   static bool TryAdbConnect(string target) {
     string[] hp = target.Split(':');
-    if (hp.Length != 2 || !PortOpen(hp[0], int.Parse(hp[1]), 700)) return false;
+    if (hp.Length != 2 || !AdbTunnel.Secure(target) || !AdbTunnel.Local(target) && !PortOpen(hp[0], int.Parse(hp[1]), 700)) return false;
     if (RunAdb("connect " + target, 8000).IndexOf("connected to", StringComparison.Ordinal) < 0) return false;
     Thread.Sleep(300);
     if (RunAdb("-s " + target + " shell getprop ro.serialno", 5000).Trim() == TabletSerial) return true;
@@ -887,35 +887,73 @@ public static class MouseBridgeForAndroid {
     return null;
   }
 
-  // "_adb-tls-connect" = Debugging ueber WLAN, "_adb._tcp" = fester Port 5555 (adb tcpip). Ohne den zweiten blieb das Geraet
-  // nach einem Wechsel der IP-Adresse unauffindbar: die alte Adresse antwortet nicht, und die Portsuche laeuft nur dort.
-  static bool IsConnectService(string line) {
-    return line.IndexOf("_adb-tls-connect", StringComparison.Ordinal) >= 0 || line.IndexOf("_adb._tcp", StringComparison.Ordinal) >= 0;
+  // "_adb-tls-connect" = Debugging ueber WLAN. "_adb._tcp" = fester Port 5555: unverschluesselt, darum nur die Adresse
+  // daraus nehmen (Suche nach dem Tunnel) - so bleibt das Geraet auch nach einem Wechsel der IP-Adresse auffindbar.
+  static bool IsConnectService(string line) { return line.IndexOf("_adb-tls-connect", StringComparison.Ordinal) >= 0; }
+
+  // Einmalige Umstellung aelterer Einrichtungen vom unverschluesselten Port 5555: darueber wird nur "Debugging ueber WLAN"
+  // eingeschaltet, alles Weitere (auch die Schluessel des Tunnels) laeuft dann ueber dessen verschluesselte Verbindung.
+  static string UpgradeFrom5555(string ip) {
+    string raw = ip + ":5555"; int port = 0;
+    if (!PortOpen(ip, 5555, 700) || RunAdb("connect " + raw, 8000).IndexOf("connected to", StringComparison.Ordinal) < 0) return null;
+    Thread.Sleep(300);
+    if (RunAdb("-s " + raw + " shell getprop ro.serialno", 5000).Trim() == TabletSerial) {
+      RunAdb("-s " + raw + " shell settings put global adb_wifi_enabled 1", 5000);
+      for (int i = 0; i < 8 && port == 0; i++) {
+        Thread.Sleep(500); Match m = Regex.Match(RunAdb("-s " + raw + " shell dumpsys adb", 5000), @"tls_port=(\d+)"); if (m.Success) port = int.Parse(m.Groups[1].Value);
+      }
+    }
+    RunAdb("disconnect " + raw, 5000);
+    Log(L("Umstellung auf verschluesselte Verbindung: Port ", "Switching to an encrypted connection: port ") + port);
+    return port > 0 && TryAdbConnect(ip + ":" + port) ? ip + ":" + port : null;
   }
 
-  // Suche: schon verbunden -> letzte Adresse -> mDNS -> Portsuche auf der letzten IP
+  // Suche: verschluesselter Tunnel (fester Port, auch im Hotspot) -> schon verbunden -> letzte Adresse -> mDNS -> USB -> Portsuche
   static string FindTablet() {
     if (TabletSerial == "") return null;                 // noch nicht gekoppelt (Assistent im Tray-Menue)
-    RunAdb("start-server", 15000);
-    // Schon verbunden: WLAN-Verbindung (ip:port) vor USB bevorzugen - so verhaelt sich die Bridge gleich, ob das
-    // Geraet gerade zum Laden am PC haengt oder nicht; faellt WLAN aus, bleibt USB als Ersatz
+    AdbTunnel.FastMode();
+    List<string> hosts = new List<string>(), told = new List<string>();
+    string last = File.Exists(LastFile) ? File.ReadAllText(LastFile).Trim() : "";
+    foreach (string line in RunAdb("mdns services", 5000).Split('\n')) {
+      if (line.IndexOf("adb-" + TabletSerial, StringComparison.Ordinal) < 0 || line.IndexOf("pairing", StringComparison.Ordinal) >= 0) continue;
+      Match m = Regex.Match(line, @"\d+\.\d+\.\d+\.\d+:\d+");
+      if (!m.Success || m.Value.StartsWith("0.0.0.0")) continue;
+      hosts.Add(m.Value.Split(':')[0]); if (IsConnectService(line)) told.Add(m.Value);
+    }
+    if (last.Contains(":")) hosts.Add(last.Split(':')[0]);
+    // Das ganze (private) Netz nur in der ersten Zeit nach einem Ausfall oft absuchen, danach hoechstens einmal pro Minute
+    bool sweep = clock.ElapsedMilliseconds < fastRetryUntil || clock.ElapsedMilliseconds - lastSweepMs > ScanEverySlowMs; if (sweep) lastSweepMs = clock.ElapsedMilliseconds;
+    string tunnel = AdbTunnel.Open(TabletSerial, hosts, sweep);
+    if (tunnel != null && TryAdbConnect(tunnel)) return tunnel;
+    // Sonst schon verbunden: WLAN-Verbindung (ip:port) vor USB bevorzugen; faellt WLAN aus, bleibt USB als Ersatz. Eine abgerissene
+    // Verbindung fuehrt adb noch eine Weile als "device", jede Frage daran haengt 5 s: erst den Port pruefen.
     string usb = null;
     foreach (string line in RunAdb("devices", 5000).Split('\n')) {
       string[] t = line.Trim().Split(new char[] { '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries);
-      if (t.Length == 2 && t[1] == "device" && RunAdb("-s " + t[0] + " shell getprop ro.serialno", 5000).Trim() == TabletSerial) {
-        if (t[0].Contains(":")) return t[0];
-        usb = t[0];
-      }
+      if (t.Length != 2 || t[1] != "device" || AdbTunnel.Local(t[0]) || !AdbTunnel.Secure(t[0])) continue;
+      string[] hp = t[0].Split(':'); if (hp.Length == 2 && !PortOpen(hp[0], int.Parse(hp[1]), 700)) continue;
+      if (RunAdb("-s " + t[0] + " shell getprop ro.serialno", 5000).Trim() != TabletSerial) continue;
+      if (hp.Length == 2) return t[0];
+      usb = t[0];
     }
-    string last = File.Exists(LastFile) ? File.ReadAllText(LastFile).Trim() : "";
     if (last.Contains(":") && TryAdbConnect(last)) return last;
-    foreach (string line in RunAdb("mdns services", 5000).Split('\n')) {
-      if (line.IndexOf("adb-" + TabletSerial, StringComparison.Ordinal) < 0 || !IsConnectService(line)) continue;
-      Match m = Regex.Match(line, @"\d+\.\d+\.\d+\.\d+:\d+");
-      if (m.Success && !m.Value.StartsWith("0.0.0.0") && TryAdbConnect(m.Value)) return m.Value;
-    }
+    foreach (string t in told) if (TryAdbConnect(t)) return t;
     if (usb != null) return usb;                // WLAN nicht erreichbar, aber per USB angesteckt
-    return last.Contains(":") ? ScanForPort(last.Split(':')[0]) : null;
+    if (!AdbTunnel.Known(TabletSerial)) foreach (string h in new HashSet<string>(hosts)) { string t = UpgradeFrom5555(h); if (t != null) return t; }
+    string seen = AdbTunnel.LastHost(TabletSerial); if (seen == "" && last.Contains(":")) seen = last.Split(':')[0];
+    return seen != "" ? ScanForPort(seen) : null;
+  }
+
+  // Steht der Tunnel noch nicht, ihn ueber die gerade gefundene sichere Verbindung einrichten und gleich benutzen.
+  // null: adb am Geraet startet dafuer neu, der naechste Versuch (in 2 s) macht weiter.
+  static long setupAfterMs = -1, lastSweepMs = -1000000;
+  static string UseTunnel(string t) {
+    if (AdbTunnel.Local(t) || clock.ElapsedMilliseconds < setupAfterMs) return t;
+    string r = AdbTunnel.Setup(TabletSerial, t);
+    if (r == "neu") { fastRetryUntil = clock.ElapsedMilliseconds + FastRetryWindowMs; return null; }
+    if (r != "bereit") { Log("Tunnel: " + r); setupAfterMs = clock.ElapsedMilliseconds + 600000; return t; }
+    string tunnel = AdbTunnel.Open(TabletSerial, new string[0], false);
+    return tunnel != null && TryAdbConnect(tunnel) ? tunnel : t;
   }
 
   // Seriennummer des Geraets, mit dem die aktuelle Verbindung besteht. Weicht sie vom gekoppelten Geraet ab
@@ -924,9 +962,10 @@ public static class MouseBridgeForAndroid {
   static bool TryConnect() {
     string want = TabletSerial;                          // gilt fuer diesen Versuch, auch wenn waehrenddessen neu gekoppelt wird
     string t = FindTablet();
+    if (t != null) t = UseTunnel(t);
     if (t == null) return false;
     Serial = t; connectedSerial = want;
-    if (t.Contains(":")) try { File.WriteAllText(LastFile, t); } catch { }   // nur WLAN-Adressen merken (fuer die Portsuche)
+    if (t.Contains(":") && !AdbTunnel.Local(t)) try { File.WriteAllText(LastFile, t); } catch { }   // nur WLAN-Adressen merken (fuer die Portsuche)
     if (TabletModel == "") { TabletModel = RunAdb("-s " + t + " shell getprop ro.product.model", 5000).Trim(); SaveSettings(); }
     Match m = Regex.Match(RunAdb("-s " + t + " shell wm size", 5000), @"Physical size: (\d+)x(\d+)");
     if (m.Success) { W0 = int.Parse(m.Groups[1].Value); H0 = int.Parse(m.Groups[2].Value); }
@@ -1622,6 +1661,8 @@ public static class MouseBridgeForAndroid {
     // Eigene App-Kennung (wie die Startmenue-Verknuepfung): Taskleiste und Benachrichtigungen zeigen
     // "Mouse Bridge for Android" mit eigenem Symbol statt "Windows PowerShell"
     try { SetCurrentProcessExplicitAppUserModelID("MouseBridgeForAndroid"); } catch { }
+    Environment.SetEnvironmentVariable("ADB_BURST_MODE", "1");      // siehe AdbTunnel.FastMode
+    AdbTunnel.Adb = RunAdb; AdbTunnel.Log = Log; AdbTunnel.Dex = Path.Combine(Dir, "tunnel.dex");
     LoadSettings();
     NoThrottling(GetCurrentProcess());
     timeBeginPeriod(1);
@@ -1681,6 +1722,7 @@ public static class MouseBridgeForAndroid {
 # Optionale Rand-Anzeige: liegt MouseBridgeForAndroid-EdgeBar.cs daneben, wird sie mitkompiliert.
 # Fehlt die Datei, ersetzt ein leerer Platzhalter sie (keine Anzeige, sonst alles gleich).
 $edgeBarFile = Join-Path $dir 'MouseBridgeForAndroid-EdgeBar.cs'
+$tunnel = Get-Content -Raw -Encoding UTF8 (Join-Path $dir 'Tunnel.cs')      # verschluesselter Tunnel zu adb (derselbe Baustein wie in Phonecast)
 $edgeBar = if (Test-Path $edgeBarFile) { Get-Content -Raw $edgeBarFile } else { @'
 public static class EdgeBar {
   public static void Init() { }
@@ -1688,7 +1730,7 @@ public static class EdgeBar {
   public static void Switched(Rectangle screen, bool left, int y) { }
 }
 '@ }
-Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -Language CSharp -TypeDefinition ($code + "`n" + $edgeBar)
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Core, System.Security -Language CSharp -TypeDefinition ($code + "`n" + $edgeBar + "`n" + $tunnel)
 
 [MouseBridgeForAndroid]::Dir       = $dir
 [MouseBridgeForAndroid]::DataDir   = $dataDir

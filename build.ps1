@@ -73,6 +73,7 @@ foreach ($f in $arm64Files) { if (-not (Test-Path (Join-Path $ScrcpyArm64Dir $f)
 $stageRoot = Join-Path $work 'stage'; $stage = Join-Path $stageRoot "MouseBridgeForAndroid-$version"; $app = Join-Path $stage 'app'
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item (Join-Path $src 'app\*') $app -Recurse
+Copy-Item (Join-Path $src 'shared\tunnel\Tunnel.cs'), (Join-Path $src 'shared\tunnel\tunnel.dex') $app
 foreach ($f in $thirdParty) { Copy-Item (Join-Path $ScrcpyDir $f) $app }
 foreach ($f in $adbFiles) { Copy-Item (Join-Path $PlatformToolsDir $f) $app }
 New-Item -ItemType Directory -Force (Join-Path $app 'arm64') | Out-Null

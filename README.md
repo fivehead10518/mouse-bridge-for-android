@@ -1,4 +1,4 @@
-# Mouse Bridge for Android 1.0.13
+# Mouse Bridge for Android 1.1.0
 
 Use the mouse and keyboard of your Windows PC seamlessly on an Android device – tablet or phone – as if it were
 another screen next to your monitor. Push the mouse past the screen edge and it is on the Android device. Move
@@ -20,7 +20,7 @@ back to the edge and it is on Windows again, at the same height.
 
 - Windows 10 or 11
 - Android device with Android 11 or later (for *Wireless debugging*)
-- PC and device on the same Wi-Fi network
+- PC and device on the same Wi-Fi network or phone hotspot (*USB debugging* turned on as well)
 
 ## First pairing (one time only)
 
@@ -57,12 +57,18 @@ on the device under *Settings → Security & privacy → More security & privacy
 
 - *Wireless debugging* gives paired PCs far-reaching access to the device. Pair only with your own PC; if you no
   longer use the bridge, turn off Wireless debugging and the developer options again.
+- The connection over the network is always encrypted: either Android's *Wireless debugging* (TLS) or Mouse Bridge's own tunnel
+  (TLS 1.2, both sides check each other's certificate). For the tunnel, Mouse Bridge starts a small helper on the device – no app is
+  installed – and opens adb's port 5555 there. That port stays open until the device restarts and only lets in PCs you
+  have allowed; Mouse Bridge itself does not use it over the network, except once to switch over devices set up on port 5555. The keys are in `%LOCALAPPDATA%\AdbTunnel`.
 - No data is sent to the internet – everything runs locally between the PC and the device.
 - Stored: the paired device (serial number, model name) and one measured value in
   `%APPDATA%\MouseBridgeForAndroid\settings.ini`, the last address in `%LOCALAPPDATA%\MouseBridgeForAndroid\`. No log is written.
 
 ## Troubleshooting
 
+- **Pointer stutters:** leave the Wi-Fi page of the device's settings (and the hotspot page of the phone); while it is open, Android keeps
+  scanning for networks and pauses the connection each time.
 - Device not found: is *Wireless debugging* still on? (Android sometimes turns it off after a Wi-Fi change.) Are the
   PC and the device on the same network?
 - Side set wrong: right-click → *Reset device side*.
@@ -73,6 +79,7 @@ Full notes and downloads: [Releases page](https://github.com/fivehead10518/mouse
 
 | Version | Date | Highlights |
 |---|---|---|
+| [1.1.0](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.1.0) | 2026-12-24 | Every network connection is encrypted, on a fixed port that is found again after an address change; devices set up on port 5555 are switched over automatically; smoother pointer over Wi-Fi |
 | [1.0.13](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.13) | 2026-12-23 | Notification-area icon always shows the pointer; the tablet behind it is faint until you have moved the mouse over to the device |
 | [1.0.12](https://github.com/fivehead10518/mouse-bridge-for-android/releases/tag/v1.0.12) | 2026-12-23 | Tray menu shows the paired device and whether it is connected; the bridge no longer writes a log |
 | 1.0.11 | 2026-12-23 | New notification-area icon in the style of the Windows icons: a tablet outline, with a pointer in front of it once you have moved the mouse over to the device; black or white to match the taskbar, sharp at every display scale |

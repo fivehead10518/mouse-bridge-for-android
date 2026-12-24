@@ -5,7 +5,8 @@
 param([string]$Script, [string]$Label)
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
 $code = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$code' }, $true).Right.Expression.Value
-Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -Language CSharp -TypeDefinition ($code + "`n" + (Get-Content -Raw (Join-Path (Split-Path $Script) 'MouseBridgeForAndroid-EdgeBar.cs')))
+$tf = Join-Path (Split-Path $Script) 'Tunnel.cs'; $tun = if (Test-Path $tf) { Get-Content -Raw -Encoding UTF8 $tf } else { '' }      # ab 1.1.0
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Core, System.Security -Language CSharp -TypeDefinition ($code + "`n" + (Get-Content -Raw (Join-Path (Split-Path $Script) 'MouseBridgeForAndroid-EdgeBar.cs')) + "`n" + $tun)
 $t = [MouseBridgeForAndroid]; $bf = [Reflection.BindingFlags]'NonPublic,Static'
 $scan = $t.GetMethod('ScanForPort', $bf); $f = { param($n) $t.GetField($n, $bf) }
 $clock = (& $f 'clock').GetValue($null)

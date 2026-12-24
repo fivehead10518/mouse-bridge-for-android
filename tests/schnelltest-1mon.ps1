@@ -144,7 +144,7 @@ sleep 3
 settings put global adb_wifi_enabled $2
 '@
 # Verbindung ueber den festen Port 5555 (adb tcpip) statt "Debugging ueber WLAN": dessen Schalter dann unveraendert lassen
-$tls0 = if ((Adb 'shell settings get global adb_wifi_enabled' | Out-String).Trim() -eq '1') { 1 } else { 0 }; $fixed = (Ser) -match ':5555$'
+$tls0 = if ((Adb 'shell settings get global adb_wifi_enabled' | Out-String).Trim() -eq '1') { 1 } else { 0 }; $fixed = (Ser) -match ':5555$|^127\.'      # Tunnel (ab 1.1.0): fester Port
 $f = Join-Path $env:TEMP 'q_wifi.sh'; [IO.File]::WriteAllText($f, ($sh -replace "`r`n", "`n")); & $ADB -s (Ser) push $f /data/local/tmp/q_wifi.sh | Out-Null
 Set-Rotation 3; Wake; Start-Sleep 1; Lock-Side $LAPm 'R' | Out-Null; Wake; Start-Sleep 1
 $e = Enter $LAPm 'R' 0.5; Start-Sleep -m 300; $mk = LogMark; $t0 = Get-Date; $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -158,7 +158,7 @@ P (Out-Case 'Q' 'Q-7' 'Tablet-WLAN 6 s aus, Maus auf dem Tablet' ($e -ge 0 -and 
 # Q7b: neuer Debugging-Port (wie nach jedem WLAN-Ausfall) zweimal kurz hintereinander - der zweite Fall traf frueher die
 # "hoechstens 1x pro Minute"-Sperre der Portsuche (41 s). mDNS meldet den neuen Port nicht, gefunden wird er per Portsuche.
 $res = @()
-if ($fixed) { P '  Q-7b neuer Debugging-Port : UEBERSPRUNGEN - Verbindung ueber den festen Port 5555, dort wechselt der Port nicht' }
+if ($fixed) { P '  Q-7b neuer Debugging-Port : UEBERSPRUNGEN - Verbindung ueber einen festen Port, dort wechselt der Port nicht' }
 else {
 foreach ($k in 1..2) {
   Wake; Start-Sleep -m 300; $mk = LogMark
