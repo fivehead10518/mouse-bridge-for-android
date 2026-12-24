@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.2.1 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.2.2 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid. Ein Protokoll schreibt sie nicht (nur fuer Tests, siehe Log).
@@ -9,7 +9,7 @@
 #  - Geraetedisplay aus: wie eine neue Kopplung - an einem freien Rand bewusst durchdruecken
 #    (legt die Seite neu fest); bei 60 % wird das Geraet geweckt, bei 100 % wechselt die Maus. Ein gesperrtes Geraet zeigt den Sperrbildschirm (PIN per PC-Tastatur).
 #  - Auf dem Geraet zur Kante Richtung PC fahren -> zurueck auf Windows, auf derselben Hoehe.
-#  - Seite neu festlegen: Tray-Symbol -> Rechtsklick -> Mauszeiger trennen, Geraet neu verbinden oder Monitor-Anordnung aendern.
+#  - Seite neu festlegen: Tray-Symbol -> Rechtsklick -> Mauszeiger trennen, Geraet ueber 5 min getrennt oder Monitor-Anordnung aendern.
 #  - Notbremse: linke Alt-Taste gibt die Maus sofort an Windows zurueck (scrcpy-Funktion).
 #  - Windows-Taste und Kombinationen damit (z. B. Win+Tab) gehen als Meta-Kombination ans Geraet;
 #    Win+A -> Benachrichtigungen, Win+D -> Startbildschirm. Medien-, Lautstaerke-, Rechner- und
@@ -299,8 +299,11 @@ public static class MouseBridgeForAndroid {
   // ================= Zustand =================
   // Kante eines PC-Monitors, an der das Geraet "steht" (Left = Geraet links davon)
   const int Unknown = 0, Left = 1, Right = 2;
-  static volatile int side = Unknown;       // wo das Geraet steht; wird bei jeder neuen Verbindung neu festgelegt
+  static volatile int side = Unknown;       // wo das Geraet steht; nach einer neuen Verbindung neu festzulegen (Ausnahme: SideKeepMs)
   static Rectangle sideScreen;              // ... und an welchem Monitor (Bildschirmbereich in echten Pixeln)
+  // Kurzer Abbruch (WLAN weg, Standby): kommt dasselbe Geraet innerhalb von SideKeepMs zurueck, gilt die Seite weiter
+  const int SideKeepMs = 300000;
+  static long sideLostMs = -1; static string sideSerial = "";   // -1 = nicht behalten
   static int entrySide = Left;              // Kante des laufenden Geraetebesuchs (bleibt, auch wenn side sich aendert)
   static volatile bool running = true, connected = false, onTablet = false;
   static string Serial;                     // aktuelle adb-Adresse des Tablets (ip:port)
@@ -1002,8 +1005,15 @@ public static class MouseBridgeForAndroid {
     StartHeartbeat();
     connected = true;
     ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(1500); HideDebugNote(); });   // Android postet sie kurz nach dem Verbinden
-    SetSide(Unknown, Rectangle.Empty, L("neue Verbindung - erstes Durchdruecken legt sie fest", "new connection - the first deliberate push sets it"));
+    SetSideAfterConnect(want);
     return true;
+  }
+  static void SetSideAfterConnect(string serial) {
+    Rectangle b; long lost = Interlocked.Exchange(ref sideLostMs, -1);
+    if (side != Unknown && lost >= 0 && clock.ElapsedMilliseconds - lost <= SideKeepMs && sideSerial == serial && !sessionLocked &&
+        FindDevice(sideDevice, out b) && EdgeIsOuter(side, b))
+      SetSide(side, b, L("nach kurzem Verbindungsabbruch beibehalten", "kept after a short connection loss"));
+    else SetSide(Unknown, Rectangle.Empty, L("neue Verbindung - erstes Durchdruecken legt sie fest", "new connection - the first deliberate push sets it"));
   }
 
   static void Disconnect(string why) {
@@ -1014,6 +1024,7 @@ public static class MouseBridgeForAndroid {
     try { if (scr != null && !scr.HasExited) scr.Kill(); } catch { }
     scr = null; hwnd = IntPtr.Zero;
     if (Serial != null) RunAdb("disconnect " + Serial, 5000);
+    sideSerial = connectedSerial; Interlocked.Exchange(ref sideLostMs, clock.ElapsedMilliseconds);   // siehe SideKeepMs
     connected = false;
     fastRetryUntil = clock.ElapsedMilliseconds + FastRetryWindowMs;
     UpdateStatus();
@@ -1703,7 +1714,7 @@ public static class MouseBridgeForAndroid {
     // Windows gesperrt: nicht einfangen (sonst flackert der Zeiger am Sperrbildschirm), Seite loesen; nach dem
     // Entsperren legt das erste bewusste Durchdruecken sie neu fest
     Microsoft.Win32.SystemEvents.SessionSwitch += delegate(object o, Microsoft.Win32.SessionSwitchEventArgs e) {
-      if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) { sessionLocked = true; lockPending = true; wake.Set(); }
+      if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) { sessionLocked = true; Interlocked.Exchange(ref sideLostMs, -1); lockPending = true; wake.Set(); }
       else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) { sessionLocked = false; lockPending = true; wake.Set(); }
     };
     RawSink sink = new RawSink();

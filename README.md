@@ -38,7 +38,7 @@ The pairing window opens on first start. Later, find it under *Pair new deviceâ€
 
 - **First time:** push the mouse well past the screen edge next to your device. Mouse Bridge remembers that side.
 - **After that:** a short push at that edge is enough.
-- **Device was off, reconnected or Windows was locked:** push well past the edge once more.
+- **Device was off, disconnected for more than 5 minutes or Windows was locked:** push well past the edge once more.
 - **Wrong side?** Click the Mouse Bridge icon, choose *Disconnect pointer* and push past the correct edge.
 
 <details>

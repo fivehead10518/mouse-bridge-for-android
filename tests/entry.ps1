@@ -3,6 +3,7 @@
 $Global:BATT = (Get-CimInstance Win32_Battery).BatteryStatus
 $Global:CSV = "$PSScriptRoot\ergebnisse.csv"
 function Reset-Side {   # Neuverbindung erzwingen -> Seite offen
+  Sleep-Tablet; Start-Sleep -m 1500; Wake; Start-Sleep -m 800   # Display aus loest die Seite; ein kurzer Abbruch allein nicht mehr
   $mk = LogMark; & $ADB disconnect (Ser) | Out-Null
   $sw = [Diagnostics.Stopwatch]::StartNew()
   # auf Neuverbindung UND gestartetes scrcpy warten (die Zeile "Vordergrund ... zurueckgegeben" kommt nicht immer -
