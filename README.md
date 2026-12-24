@@ -34,7 +34,7 @@ On first start, the pairing wizard opens:
 5. Select the device in the list and click **Use this device**.
 
 Alternatively via USB cable: turn on *USB debugging*, plug in the cable, allow the prompt on the device and select
-the device in the wizard. Later you can open the wizard from the tray icon (right-click → *Pair / change device*).
+the device in the wizard. Later you can open the wizard from the tray icon (right-click → *Pair new device…*).
 
 ## Usage
 
@@ -74,7 +74,7 @@ on the device under *Settings → Security & privacy → More security & privacy
   scanning for networks and pauses the connection each time.
 - Device not found: is *Wireless debugging* still on? (Android sometimes turns it off after a Wi-Fi change.) Are the
   PC and the device on the same network?
-- Side set wrong: right-click → *Reset device side*.
+- Side set wrong: right-click → *Disconnect pointer*.
 
 ## Release history
 

@@ -9,7 +9,7 @@
 #  - Geraetedisplay aus: wie eine neue Kopplung - an einem freien Rand bewusst durchdruecken
 #    (legt die Seite neu fest); bei 60 % wird das Geraet geweckt, bei 100 % wechselt die Maus. Ein gesperrtes Geraet zeigt den Sperrbildschirm (PIN per PC-Tastatur).
 #  - Auf dem Geraet zur Kante Richtung PC fahren -> zurueck auf Windows, auf derselben Hoehe.
-#  - Seite neu festlegen: Tray-Symbol -> Rechtsklick, Geraet neu verbinden oder Monitor-Anordnung aendern.
+#  - Seite neu festlegen: Tray-Symbol -> Rechtsklick -> Mauszeiger trennen, Geraet neu verbinden oder Monitor-Anordnung aendern.
 #  - Notbremse: linke Alt-Taste gibt die Maus sofort an Windows zurueck (scrcpy-Funktion).
 #  - Windows-Taste und Kombinationen damit (z. B. Win+Tab) gehen als Meta-Kombination ans Geraet;
 #    Win+A -> Benachrichtigungen, Win+D -> Startbildschirm. Medien-, Lautstaerke-, Rechner- und
@@ -1433,7 +1433,7 @@ public static class MouseBridgeForAndroid {
           if (TryConnect()) waitLogged = false;
           else {
             bool fast = clock.ElapsedMilliseconds < fastRetryUntil;
-            if (!waitLogged && TabletSerial == "") { Log(L("Noch kein Geraet gekoppelt - Rechtsklick auf das Symbol -> Geraet koppeln", "No device paired yet - right-click the icon -> Pair device")); waitLogged = true; UpdateStatus(); }
+            if (!waitLogged && TabletSerial == "") { Log(L("Noch kein Geraet gekoppelt - Rechtsklick auf das Symbol -> Neues Geraet koppeln", "No device paired yet - right-click the icon -> Pair new device")); waitLogged = true; UpdateStatus(); }
             if (!waitLogged) { Log(fast ? string.Format(L("Geraet nicht gefunden - suche in den ersten {0} Minuten alle {1} s, dann alle {2} s erneut", "Device not found - searching every {1} s for the first {0} minutes, then every {2} s"), FastRetryWindowMs / 60000, FastRetryMs / 1000, RetryMs / 1000) : string.Format(L("Geraet nicht gefunden - suche alle {0} s erneut", "Device not found - searching every {0} s"), RetryMs / 1000)); waitLogged = true; UpdateStatus(); }
             wake.WaitOne(fast ? FastRetryMs : RetryMs);
             continue;
@@ -1649,7 +1649,7 @@ public static class MouseBridgeForAndroid {
   // ================= Menue am Symbol im Infobereich =================
   // Echtes Windows-Menue (Win32, ueber ContextMenu) statt eines nachgezeichneten .NET-Menues: Windows zeichnet es
   // selbst im aktuellen Stil (Windows 11: abgerundete Ecken, Abstaende, Hervorhebung). Nur Befehle, Satzanfang gross,
-  // "…" bei Befehlen, die ein Fenster oeffnen; Beenden zuletzt, durch eine Trennlinie abgesetzt.
+  // "…" bei Befehlen, die ein Fenster oeffnen; Trennlinien ueber Mauszeiger trennen und ueber Beenden (zuletzt).
   // Erste Zeile: Zustand der Verbindung (ausgegraut, nur Anzeige), wie im Menue von Phonecast
   static string MenuState() {
     if (TabletSerial == "") return L("Kein Gerät gekoppelt", "No device paired");
@@ -1658,12 +1658,12 @@ public static class MouseBridgeForAndroid {
   }
   static ContextMenu BuildMenu() {
     MenuItem miState = new MenuItem(MenuState()) { Enabled = false };
-    MenuItem miPair = new MenuItem(L("Gerät koppeln…", "Pair device…"), delegate { ShowPairing(); });
-    // Seite neu festlegen: danach legt das naechste bewusste Durchdruecken an einem freien Monitorrand sie fest
-    MenuItem miReset = new MenuItem(L("Seite neu festlegen", "Reset device side"), delegate {
+    MenuItem miPair = new MenuItem(L("Neues Gerät koppeln…", "Pair new device…"), delegate { ShowPairing(); });
+    // Mauszeiger trennen: loest die Geraeteseite; danach legt das naechste bewusste Durchdruecken an einem freien Monitorrand sie fest
+    MenuItem miReset = new MenuItem(L("Mauszeiger trennen", "Disconnect pointer"), delegate {
       SetSide(Unknown, Rectangle.Empty, L("Tray-Menue - erstes Durchdruecken legt sie neu fest", "tray menu - the next deliberate push sets it again")); });
     MenuItem miExit = new MenuItem(L("Beenden", "Exit"), delegate { Application.Exit(); });
-    ContextMenu m = new ContextMenu(new MenuItem[] { miState, new MenuItem("-"), miPair, miReset, new MenuItem("-"), miExit });
+    ContextMenu m = new ContextMenu(new MenuItem[] { miState, miPair, new MenuItem("-"), miReset, new MenuItem("-"), miExit });
     m.Popup += delegate { miState.Text = MenuState(); miReset.Enabled = connected && side != Unknown; };
     return m;
   }
