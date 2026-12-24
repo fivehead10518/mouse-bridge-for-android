@@ -38,10 +38,11 @@ the device in the wizard. Later you can open the wizard from the tray icon (righ
 
 ## Usage
 
-- **Set the side:** after each connection, push the mouse well past the screen edge where the device is placed,
-  once. From then on, the mouse switches at that edge right away; all other edges behave normally.
+- **Set the side:** after each connection, or when the device display was off, push the mouse well past the screen
+  edge where the device is placed, once. From then on, the mouse switches at that edge right away; all other edges
+  behave normally. Several swipes on a touchpad add up; pulling back starts over.
 - **Back:** on the device, move to the edge facing the PC.
-- **Display off:** the same deliberate gesture wakes the device and switches over.
+- **Display off:** the side is open again; the same deliberate gesture wakes the device, sets the side and switches over.
 
 ## Good to know
 

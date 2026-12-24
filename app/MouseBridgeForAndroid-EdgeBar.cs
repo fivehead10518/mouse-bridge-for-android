@@ -1,6 +1,6 @@
 // Optionale Rand-Anzeige fuer Mouse Bridge for Android: "Verschmelzen" - die Bildschirmkante gibt nach wie Wackelpudding.
 //
-//  - Nur wenn die Geraeteseite neu festgelegt wird (erster Wechsel nach einer neuen Verbindung, siehe gestureFirst in der
+//  - Nur wenn die Geraeteseite offen ist (neue Verbindung oder Geraetedisplay war aus, siehe gestureFirst in der
 //    Bridge). Danach und in Ruhe liegt nichts ueber dem Bildschirm.
 //  - Druecken (ab ShowAt): von der Zeigerhoehe aus entsteht an der Kante eine schwarze Schicht, als gehoerte sie zum
 //    Bildschirmrand. Der Zeiger drueckt eine Delle nach aussen hinein; das Bild daneben wird mitgezogen (Verzerrung).
@@ -30,7 +30,8 @@ public static class EdgeBar {
   const double WarpDepth = 176;               // so weit ins Bild hinein reicht die Verzerrung
   // Erst ab diesem Druck (0..1) zeigen, damit blosses Beruehren des Rands nichts ausloest
   const double ShowAt = 0.35;
-  const int IdleMs = 500;                     // so lange kein Druck -> zuruecknehmen (wie FirstPushPauseMs der Bridge)
+  const int IdleMs = 500;                     // so lange kein Druck -> zuruecknehmen (die Bridge zaehlt danach noch weiter: FirstPushPauseMs)
+  const int WakeWaitMs = 1500;                // ... nach vollem Druck so lange auf den Wechsel warten (wie DarkEnterWaitMs der Bridge)
   // Abbruch: das Druecken laeuft in dieser Zeit (s) ruhig rueckwaerts - kein Nachfedern, kein Zittern, keine Welle, damit
   // es nie nach einer Verbindung aussieht
   const double ReleaseS = 0.45;
@@ -88,6 +89,7 @@ public static class EdgeBar {
   static Rectangle scr; static bool leftEdge; static int cy;
   static bool owed;                           // erste Geste gesehen: der naechste Wechsel wird gezeigt (genau einmal)
   static double releaseFrom;                  // Druck beim Loslassen
+  static bool burst;                          // Wechsel ist erfolgt: Delle erst voll aufbauen, dann laeuft die Welle los
   static double target, press;                // Druck 0..1: Ziel und angezeigter (weich nachgefuehrter) Wert
   static double time, phase;                  // Sekunden seit Beginn der Geste bzw. seit Wechsel/Loslassen
   static long lastProgressMs, lastTickMs;
@@ -112,6 +114,7 @@ public static class EdgeBar {
   // UI-Thread (aus Raw Input): Druck beim ersten Durchdruecken, f = 0..1. Hier nicht zeichnen (kommt pro Mausimpuls)
   public static void Progress(Rectangle screen, bool left, int y, double f) {
     if (form == null) return;
+    if (burst) return;                                     // der Wechsel laeuft schon - nichts mehr zuruecknehmen
     if (f <= 0 && mode == Mode.Pressing) { Release(); return; }             // die Bridge hat die Geste abgebrochen
     if (f < ShowAt) return;
     owed = true;
@@ -126,12 +129,14 @@ public static class EdgeBar {
   public static void Switched(Rectangle screen, bool left, int y) {
     if (form == null) return;
     form.BeginInvoke((MethodInvoker)delegate {
-      if (!owed) return;
+      // Ist noch etwas zu sehen (schnelles Hin und Her, ausklingende Welle), gehoert die Welle auch zu diesem Wechsel
+      if (!owed && mode == Mode.Hidden) return;
       owed = false;
       // nach dem Aufwecken des Geraets kann die Schicht schon zurueckgefedert sein
       if (mode == Mode.Hidden || screen != scr || left != leftEdge) Begin(screen, left, y);
       if (mode == Mode.Hidden) return;
-      cy = y; mode = Mode.Merging; phase = 0;
+      if (mode == Mode.Merging) press = 0;                 // Welle laeuft noch: von vorn
+      cy = y; mode = Mode.Pressing; target = 1; burst = true; lastProgressMs = clock.ElapsedMilliseconds;
     });
   }
 
@@ -145,7 +150,7 @@ public static class EdgeBar {
     if (!MakeDib()) return;
     ReadStrip(); ReadTheme();
     StartReader();
-    target = press = time = phase = 0;
+    target = press = time = phase = 0; burst = false;
     mode = Mode.Pressing; lastProgressMs = lastTickMs = clock.ElapsedMilliseconds;
     timer.Start();
   }
@@ -154,6 +159,7 @@ public static class EdgeBar {
 
   static void Hide() {
     reader++;                                 // Lese-Thread beenden
+    burst = false;
     mode = Mode.Hidden; timer.Stop(); visible = false; ShowWindow(form.Handle, 0);
     if (dib != IntPtr.Zero) { SelectObject(dibDc, dibOld); DeleteObject(dib); DeleteDC(dibDc); dib = IntPtr.Zero; }
     pix = back = null; haveBack = false;      // gelesenes Bild verwerfen
@@ -208,7 +214,9 @@ public static class EdgeBar {
     if (dt <= 0) return;
     time += dt;
     if (mode == Mode.Pressing) {
-      if (now - lastProgressMs >= IdleMs) Release();
+      if (burst && press >= 0.9) { burst = false; mode = Mode.Merging; phase = 0; }
+      // voller Druck: der Wechsel kommt noch (das Geraet wacht auf) - so lange stehen lassen
+      else if (now - lastProgressMs >= (target >= 1 ? WakeWaitMs : IdleMs)) Release();
       else press = animations ? press + (target - press) * (1 - Math.Exp(-dt * 1000 / FollowMs)) : target;
     } else phase += dt * Tempo;
     if (mode == Mode.Releasing) press = releaseFrom * (1 - Smooth(phase / ReleaseS));

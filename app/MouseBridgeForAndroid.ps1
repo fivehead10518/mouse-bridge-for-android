@@ -109,8 +109,10 @@ public static class MouseBridgeForAndroid {
   static int PosStep { get { return Math.Max(10, Math.Min(MaxPosStep, (int)(200 / Gain))); } }
   const int FirstPushCounts = 300;          // erstes Festlegen: so weit ueber den Rand hinaus schieben ...
   const int FirstPushMinMs = 900;           // ... und mindestens so lange (bewusste Geste, kein Zufall)
-  const int FirstPushPauseMs = 500;         // so lange darf man pausieren (Finger auf dem Touchpad umsetzen), dann beginnt die Geste von vorn
+  const int FirstPushPauseMs = 1200;        // so lange darf man pausieren: mehrere Wischer auf dem Touchpad zaehlen zusammen (Zurueckziehen beginnt von vorn)
   const int FirstPushSlackPx = 3;           // Fingerzittern: so weit darf der Zeiger dabei vom Rand zurueckrutschen
+  const int FirstPushIdleMs = 500;          // nach dieser Pause geht die Rand-Anzeige zurueck (IdleMs dort) - dann zaehlt hoechstens noch
+  const double FirstPushKeep = 0.75;        // dieser Anteil: ein winziger Schubs nach dem Loslassen verbindet nicht, ein echter Wischer schon
   const int PushCounts = 6;                 // danach: minimales Weiterschieben am Rand genuegt
   const int Inset = 10;                     // Counts Abstand vom Geraeterand beim Eintritt (~20 px)
   const int ReturnInsetPx = 8;              // Abstand vom PC-Rand nach der Rueckkehr
@@ -789,11 +791,22 @@ public static class MouseBridgeForAndroid {
 
   // Auf Windows: Weiterschieben an einem freien Monitorrand zaehlen (Zeiger steht still, Rohdaten laufen weiter)
   // Geste abgebrochen: Weg und Zeit beginnen von vorn, und die Rand-Anzeige geht im selben Moment zurueck (Druck 0)
-  static void AbortPush() { if (pushCount > 0 && gestureFirst) { barPending = true; barFrac = 0; } pushCount = 0; }
+  static void AbortPush() {
+    if (pushCount > 0 && gestureFirst) {
+      barPending = true; barFrac = 0;
+      if (pushCount > FirstPushCounts / 3) Log(L("Geste abgebrochen nach ", "Gesture aborted after ") + pushCount + L(" Einheiten, ", " counts, ") + (lastPushMs - pushStartMs) + " ms");
+    }
+    pushCount = 0;
+  }
   static void TrackEdgePush(int dx) {
     POINT p; GetCursorPos(out p);
     Rectangle b; int s = EdgeAt(p, dx, out b);
     long now = clock.ElapsedMilliseconds;
+    // Zurueckgezogen, waehrend der Wechsel aufs dunkle Geraet schon vorgemerkt ist (es wacht noch auf): Vormerkung verwerfen
+    if (darkPendingUntil >= 0 && (!darkB.Contains(p.X, p.Y) || (darkSide == Left ? p.X - darkB.Left : darkB.Right - 1 - p.X) > FirstPushSlackPx)) {
+      darkPendingUntil = -1; pushCount = 0; barPending = true; barFrac = 0;
+      Log(L("Zurueckgezogen - vorgemerkter Wechsel abgebrochen", "Pulled back - pending switch cancelled")); return;
+    }
     // Bewusste Geste laeuft und der Zeiger ist noch (fast) am Rand: senkrechte Bewegung und kleines Zurueckrutschen des
     // Fingers zaehlen nicht mit, setzen den Fortschritt aber auch nicht auf null
     if (s == Unknown && pushCount > 0 && gestureSlow && now - lastPushMs <= FirstPushPauseMs && pushScreen.Contains(p.X, p.Y) &&
@@ -802,12 +815,15 @@ public static class MouseBridgeForAndroid {
     // Art der Geste wird beim Start festgehalten: geht das Display mittendrin an (Aufwecken bei 60 %),
     // bleibt es eine bewusste Geste - inklusive der Erlaubnis fuer die anderen Raender
     bool newGesture = s != pushSide || b != pushScreen || now - lastPushMs > (gestureSlow ? FirstPushPauseMs : 300) || pushCount == 0;
-    if (newGesture) { pushCount = 0; pushStartMs = now; wakeSent = false; gestureFirst = side == Unknown; gestureDark = !displayOn; gestureSlow = gestureFirst || gestureDark; }
-    // Festgelegt: nur genau diese Kante an genau diesem Monitor. Display aus = wie eine neue Kopplung: jeder
+    if (newGesture) { pushCount = 0; pushStartMs = now; wakeSent = false; gestureDark = !displayOn; gestureFirst = side == Unknown || gestureDark; gestureSlow = gestureFirst; }
+    else if (gestureSlow && darkPendingUntil < 0 && now - lastPushMs > FirstPushIdleMs) {
+      pushCount = Math.Min(pushCount, (int)(FirstPushCounts * FirstPushKeep)); pushStartMs = Math.Max(pushStartMs, now - (long)(FirstPushMinMs * FirstPushKeep));
+    }
+    // Festgelegt: nur genau diese Kante an genau diesem Monitor. Display aus = Seite offen (siehe Hauptschleife): jeder
     // freie Rand erlaubt, die bewusste Geste legt ihn neu fest
     bool isSide = s == side && b == sideScreen;
     if (side != Unknown && !isSide && !gestureDark) { AbortPush(); return; }
-    bool dark = gestureDark, slow = gestureSlow;   // bewusste Geste: erstes Festlegen (mit Rand-Anzeige) oder Display aus
+    bool dark = gestureDark, slow = gestureSlow;   // bewusste Geste mit Rand-Anzeige: Seite noch offen (auch: Display aus)
     long beatAge = now - Interlocked.Read(ref lastBeatMs);
     if (beatAge > (dark ? BeatTimeoutDarkMs : BeatGateMs)) { AbortPush(); return; }   // Geraet antwortet nicht -> nicht wechseln
     pushSide = s; pushScreen = b; lastPushMs = now; pushCount += Math.Abs(dx);
@@ -816,9 +832,7 @@ public static class MouseBridgeForAndroid {
                        : pushCount / (double)PushCounts;
     if (gestureFirst) { barPending = true; barScreen = b; barLeft = s == Left; barY = p.Y; barFrac = frac; }
     if (dark && !wakeSent && frac >= DarkWakeAt) {
-      wakeSent = true; WakeTablet();
-      // wer so weit drueckt, dass das Geraet aufwacht, meint diese Kante - auch wenn er danach abbricht
-      if (!isSide) SetSide(s, b, L("Geraet an dieser Kante aufgeweckt", "device woken at this edge"));
+      wakeSent = true; WakeTablet();           // die Seite wird erst beim Wechsel festgelegt - nach einem Abbruch bleibt sie offen
     }
     if (frac < 1 || enterReq) return;
     if (!DisplayReady()) {                     // Display noch nicht (lange genug) an
@@ -828,6 +842,7 @@ public static class MouseBridgeForAndroid {
       }
       return;                                  // sonst: wer weiterdrueckt, wechselt, sobald es soweit ist
     }
+    if (gestureFirst) Log(L("Geste vollstaendig: ", "Gesture complete: ") + pushCount + L(" Einheiten in ", " counts in ") + (now - pushStartMs) + " ms");
     pushCount = 0;
     enterReq = true; reqSide = s; reqP = p; reqB = b;
     wake.Set();
@@ -1455,6 +1470,8 @@ public static class MouseBridgeForAndroid {
           } else CheckPointer();                        // Position pruefen: nachschieben bzw. echte Position uebernehmen
         } else {
           KeepScrcpyInBackground();
+          // Display aus = keine festgelegte Seite: der naechste Wechsel ist wieder eine bewusste Geste mit Rand-Anzeige
+          if (!displayOn && side != Unknown) SetSide(Unknown, Rectangle.Empty, L("Geraetedisplay aus - naechstes Durchdruecken legt sie neu fest", "device display off - the next deliberate push sets it again"));
           // vorgemerkter Wechsel aufs dunkle Geraet: sobald es bereit ist (an und InputSettleMs vergangen), wechseln
           lock (lk) {
             if (darkPendingUntil >= 0) {

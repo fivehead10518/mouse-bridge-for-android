@@ -81,11 +81,15 @@ Start-Sleep -m 900
 P (Out-Case 'Q' 'Q-2' 'Rand-Anzeige beim ersten Festlegen' ($rs.Open -and $pill -gt 50 -and -not $capMid) "Seite nach Neuverbindung offen=$($rs.Open), $pill Pixel kurz vor dem Wechsel, eingefangen=$capMid")
 $u = Run-Entry 'Q' 'Q-2' 'K3' $LAPm 'R' 3 'P3' 0.5 'V1' 2 'first' 'erstes Festlegen'; $j = Judge $u
 P (Out-Case 'Q' 'Q-2' 'erstes Festlegen mit bewusster Geste' $j[0] $(if ($j[0]) { 'Wechsel nach Geste, Rueckkehr richtig' } else { $j[1] }) $j[1])
-# Sperre gilt bei eingeschaltetem Display (bei aus ist jeder freie Rand erlaubt - eigener Fall in Q3). Ohne Netzteil geht
+# Display aus = Seite offen: nach dem Einschalten darf ein kurzer Schubs nicht mehr wechseln. Danach Seite festlegen, die anderen
+# Raender sind dann gesperrt. Ohne Netzteil geht
 # der Sperrbildschirm ~10 s nach dem EINSCHALTEN aus (erneutes Wecken verlaengert nicht) -> frisches Fenster: aus und an.
 Sleep-Tablet; Start-Sleep -m 1500; Wake; Start-Sleep -m 800
+$t = Enter $LAPm 'R' 0.5 6 300; if ($t -ge 0) { Back 'R' | Out-Null }
+P (Out-Case 'Q' 'Q-2' 'Display aus und wieder an: Seite ist offen' ($t -lt 0) "kurzer Schubs wechselt=$($t -ge 0) (Soll nein)")
+Start-Sleep -m 1300; $tl = Enter $LAPm 'R' 0.5 6 2000; if ($tl -ge 0) { Back 'R' | Out-Null }
 $blocked = @(); foreach ($c in @(,@($LAPm, 'L'))) { $t = Enter $c[0] $c[1] 0.5 6 800; if ($t -ge 0) { $blocked += "$($c[0].Dev) $($c[1]) wechselte"; Back $c[1] | Out-Null } }
-P (Out-Case 'Q' 'Q-2' 'andere Raender gesperrt' ($blocked.Count -eq 0) $(if ($blocked) { $blocked -join ', ' } else { '1/1 gesperrt' }))
+P (Out-Case 'Q' 'Q-2' 'andere Raender gesperrt' ($tl -ge 0 -and $blocked.Count -eq 0) $(if ($blocked) { $blocked -join ', ' } else { '1/1 gesperrt' }))
 Phase 'Q2: Erstes Festlegen, Sperre, Rand-Anzeige' 'beendet'
 
 # ---------- Q3 Display aus und Aufwecken ----------
