@@ -5,11 +5,12 @@
 //  - Druecken (ab ShowAt): von der Zeigerhoehe aus entsteht an der Kante eine schwarze Schicht, als gehoerte sie zum
 //    Bildschirmrand. Der Zeiger drueckt eine Delle nach aussen hinein; das Bild daneben wird mitgezogen (Verzerrung).
 //  - Wechsel: die Delle oeffnet sich nach oben und unten, bis die ganze Kante frei ist; hinter den Fronten laeuft die
-//    Verzerrung als Welle aus, dann leuchtet die Kante einmal in Akzentfarbe. Loslassen vor dem Ziel: federt zurueck.
+//    Verzerrung als Welle aus, dann leuchtet die Kante einmal in Akzentfarbe. Abbruch: siehe ReleaseS.
 //  - Farbe der Linie: Windows-Akzentfarbe in der Fluent-Stufe fuers aktuelle Design (hell: AccentDark1, dunkel:
 //    AccentLight2); bei zu wenig Kontrast zum Hintergrund (< 3:1) die naechste passende Stufe.
-//  - Verzerrung: der Bildschirmstreifen an der Kante wird EINMAL gelesen, bevor etwas sichtbar ist (gemessen ~17 ms pro
-//    Lesen, und das eigene Fenster kaeme mit aufs Bild). Bewegte Inhalte stehen im verzerrten Streifen darum kurz still.
+//  - Verzerrung: ein eigener Thread liest den Bildschirmstreifen an der Kante laufend mit (~17 ms pro Lesen), damit Inhalte
+//    darunter lebendig bleiben (Scrollleisten, Videos). Dafuer ist das Fenster von Bildschirmaufnahmen ausgenommen - auf
+//    Screenshots fehlt es. Geht das nicht (oder laufen die Tests, log.on), wird nur einmal vor dem Anzeigen gelesen.
 //    Das Bild bleibt im Arbeitsspeicher und wird danach verworfen.
 //  - Sind die Windows-Animationseffekte aus: ruhige Delle ohne Verzerrung, beim Wechsel kurz die Akzentkante.
 //
@@ -19,21 +20,29 @@
 
 public static class EdgeBar {
   public static bool Enabled = true;          // Anzeige ganz aus
+  public static bool Live = true;             // Bildschirm unter der Verzerrung laufend mitlesen
 
   // ---- Einstellen (Pixel bei 100 % Skalierung) ----
-  const double Thick = 16;                    // Dicke der schwarzen Schicht
-  const double Warp = 16;                     // Verzerrung des Bildes neben der Kante (0 = aus)
+  const double Thick = 4.5;                   // Dicke der schwarzen Schicht
+  const double Warp = 4;                      // Verzerrung des Bildes neben der Kante (0 = aus)
   const double Tempo = 1.0;                   // Tempo nach dem Wechsel und beim Loslassen (1 = 100 %)
+  const double Line = 0.45;                   // Deckkraft der Akzentlinie (0..1)
   const double WarpDepth = 176;               // so weit ins Bild hinein reicht die Verzerrung
   // Erst ab diesem Druck (0..1) zeigen, damit blosses Beruehren des Rands nichts ausloest
   const double ShowAt = 0.35;
-  const int IdleMs = 400;                     // so lange kein Druck -> zurueckfedern (wie FirstPushPauseMs der Bridge)
-  const double FollowMs = 90;                 // wie weich die Delle dem Druck folgt (groesser = sanfter)
+  const int IdleMs = 500;                     // so lange kein Druck -> zuruecknehmen (wie FirstPushPauseMs der Bridge)
+  // Abbruch: das Druecken laeuft in dieser Zeit (s) ruhig rueckwaerts - kein Nachfedern, kein Zittern, keine Welle, damit
+  // es nie nach einer Verbindung aussieht
+  const double ReleaseS = 0.45;
+  const double FollowMs = 50;                 // wie weich die Delle dem Druck folgt (groesser = sanfter)
+  // Letztes Stueck vor dem Wechsel: Schicht und Verzerrung nehmen exponentiell zu (Zuschlag beim vollen Druck, 0 = aus)
+  const double PullFrom = 0.55, PullThick = 0.5, PullWarp = 0.7;
 
   // Laengen ENTLANG der Kante sind in 1/316 der Monitorhoehe angegeben (U = Pixel pro Einheit)
   const double Units = 316;
   const double Front = 430;                   // Tempo der Oeffnung nach oben/unten (Einheiten pro Sekunde)
-  const double DentS = 22;                    // halbe Breite der Delle
+  const double DentS = 14;                    // halbe Breite der Delle
+  const double Local = 65;                    // so weit reicht die schwarze Schicht beim Druecken nach oben und unten
 
   // ---------- Win32 ----------
   [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
@@ -41,6 +50,7 @@ public static class EdgeBar {
   [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte Op, Flags, Alpha, Format; }
   [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref PT pos, ref SZ size, IntPtr src, ref PT srcPos, int key, ref BLEND b, int flags);
   [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
   [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int param, ref bool value, int ini);
@@ -77,6 +87,7 @@ public static class EdgeBar {
   static Mode mode = Mode.Hidden;
   static Rectangle scr; static bool leftEdge; static int cy;
   static bool owed;                           // erste Geste gesehen: der naechste Wechsel wird gezeigt (genau einmal)
+  static double releaseFrom;                  // Druck beim Loslassen
   static double target, press;                // Druck 0..1: Ziel und angezeigter (weich nachgefuehrter) Wert
   static double time, phase;                  // Sekunden seit Beginn der Geste bzw. seit Wechsel/Loslassen
   static long lastProgressMs, lastTickMs;
@@ -100,7 +111,9 @@ public static class EdgeBar {
 
   // UI-Thread (aus Raw Input): Druck beim ersten Durchdruecken, f = 0..1. Hier nicht zeichnen (kommt pro Mausimpuls)
   public static void Progress(Rectangle screen, bool left, int y, double f) {
-    if (form == null || f < ShowAt) return;
+    if (form == null) return;
+    if (f <= 0 && mode == Mode.Pressing) { Release(); return; }             // die Bridge hat die Geste abgebrochen
+    if (f < ShowAt) return;
     owed = true;
     if (mode == Mode.Hidden || mode == Mode.Merging || screen != scr || left != leftEdge) Begin(screen, left, y);
     if (mode == Mode.Releasing) mode = Mode.Pressing;      // ab der sichtbaren Form weiter, ohne Sprung
@@ -131,12 +144,16 @@ public static class EdgeBar {
     th = new double[n]; vel = new double[n];
     if (!MakeDib()) return;
     ReadStrip(); ReadTheme();
+    StartReader();
     target = press = time = phase = 0;
     mode = Mode.Pressing; lastProgressMs = lastTickMs = clock.ElapsedMilliseconds;
     timer.Start();
   }
 
+  static void Release() { mode = Mode.Releasing; phase = 0; releaseFrom = press; }
+
   static void Hide() {
+    reader++;                                 // Lese-Thread beenden
     mode = Mode.Hidden; timer.Stop(); visible = false; ShowWindow(form.Handle, 0);
     if (dib != IntPtr.Zero) { SelectObject(dibDc, dibOld); DeleteObject(dib); DeleteDC(dibDc); dib = IntPtr.Zero; }
     pix = back = null; haveBack = false;      // gelesenes Bild verwerfen
@@ -147,33 +164,38 @@ public static class EdgeBar {
   static double Bell(double x, double s) { return Math.Exp(-x * x / (2 * s * s)); }
   static double Dist(double y) { return Math.Abs(y - (cy - scr.Top)) / U; }   // Abstand zur Druckstelle in Einheiten
 
+  // Zug kurz vor dem Wechsel: 0 bis PullFrom, dann exponentiell auf 1 (kurz vor vollem Druck, weil die Delle nachlaeuft)
+  static double Pull() { double x = Math.Max(0, Math.Min(1, (press - PullFrom) / (0.93 - PullFrom))); return (Math.Exp(3 * x) - 1) / (Math.Exp(3) - 1); }
+
+  // 1 rund um die Druckstelle, laeuft bei der Entfernung r weich auf 0 aus
+  static double Around(double d, double r) { return 1 - Smooth((d - r) / 45 + 0.5); }
+
   // Zielform beim Druecken: Schicht waechst von der Druckstelle aus, darin die Delle mit aufgequollenen Raendern
   static double PressShape(double d) {
-    double layer = Smooth(press / 0.6) * Smooth((press * 300 - d) / 90 + 0.5), dent = Smooth(press * 1.15);
+    double layer = Smooth(press / 0.6) * Around(d, Local * Smooth(press / 0.6)), dent = Smooth(press * 1.15);
     double r = layer * (1 - dent * Bell(d, DentS) * 1.08) + 0.45 * dent * Bell(d - DentS * 2.6, DentS * 0.8) * Smooth(press / 0.5);
-    if (animations && press > 0.75) r += Math.Sin(time * 70) * (press - 0.75) * 0.5 * Bell(d - DentS * 2, DentS);   // gespannt
-    return r * Thick;
+    if (animations && mode == Mode.Pressing && press > 0.75) r += Math.Sin(time * 70) * (press - 0.75) * 0.5 * Bell(d - DentS * 2, DentS);   // gespannt
+    return r * Thick * (1 + PullThick * Pull() * Bell(d, 60));            // am staerksten rund um den Zeiger
   }
-  // Zielform nach dem Wechsel: oeffnet sich, an den Fronten ein kleiner Wulst
+  // Zielform nach dem Wechsel: die Delle oeffnet sich; ausserhalb der Schicht laeuft nur ein flacher Wulst weiter
   static double OpenShape(double d) {
-    double fr = (phase - 0.02) * Front;
-    return Thick * (Smooth((d - fr) / 50 + 0.5) + 0.5 * Bell(d - fr - 34, 18)) * (1 - Smooth((phase - 0.5) / 0.35));
+    double fr = phase * Front + 8;
+    return Thick * (Smooth((d - fr) / 30 + 0.5) * Around(d, Local) + 0.5 * Bell(d - fr - 22, 14)) * (1 - Smooth((phase - 0.35) / 0.4));
   }
   // Verzerrung entlang der Kante (-1..1): > 0 zieht das Bild nach aussen
-  static double DentWarp(double d) { return Bell(d, 30) - 0.45 * Bell(d - 62, 24); }
+  static double DentWarp(double d) { return Smooth(press * 1.1) * (1 + PullWarp * Pull()) * (Bell(d, DentS * 1.4) - 0.45 * Bell(d - DentS * 2.8, DentS * 1.1)); }
   static double WarpShape(double d) {
-    if (mode == Mode.Pressing) return Smooth(press * 1.1) * DentWarp(d);
-    if (mode == Mode.Releasing) return Smooth(press * 1.1) * Math.Cos(phase * 16) * Math.Exp(-phase * 5) * DentWarp(d) * Fade();
+    if (mode != Mode.Merging) return DentWarp(d);
     // die Verzerrung der Delle klingt aus, waehrend die Welle hinter den Fronten nach oben und unten laeuft
     double b = phase * Front - d, k = Smooth(phase / 0.12);
     double w = b < -30 ? 0 : Smooth((b + 30) / 40) * Math.Cos(b / 19) * Math.Exp(-Math.Max(0, b) / 85) * (1 - Smooth((phase - 0.6) / 0.5));
-    return w * k + (1 - k) * Smooth(press * 1.1) * DentWarp(d);
+    return w * k + (1 - k) * DentWarp(d);
   }
-  static double Fade() { return mode == Mode.Releasing ? 1 - Smooth((phase - 0.8) / 0.4) : 1; }
+  static double Fade() { return mode == Mode.Releasing ? 1 - Smooth((phase - ReleaseS) / 0.15) : 1; }
   static double Reach() { return Math.Max(Dist(0), Dist(scr.Height)) / Front; }   // Sekunden, bis beide Ecken erreicht sind
   static double LineAlpha(double d) {
-    if (mode == Mode.Pressing) return press * Bell(d, 50);
-    if (mode == Mode.Releasing) return press * Bell(d, 50) * (1 - Smooth(phase / 0.4));
+    if (mode == Mode.Pressing) return press * Bell(d, DentS * 2.3);
+    if (mode == Mode.Releasing) return press * Bell(d, DentS * 2.3) * (1 - Smooth(phase / 0.25));
     if (!animations) return 1;
     double fr = phase * Front, r = Reach();
     return Smooth((fr - d) / 40 + 0.5) * (1 - Smooth((phase - r - 0.3) / 0.4)) * (0.65 + 0.35 * Bell(d - fr, 28) + 0.35 * Bell(phase - r - 0.1, 0.09));
@@ -186,10 +208,11 @@ public static class EdgeBar {
     if (dt <= 0) return;
     time += dt;
     if (mode == Mode.Pressing) {
-      if (now - lastProgressMs >= IdleMs) { mode = Mode.Releasing; phase = 0; }
+      if (now - lastProgressMs >= IdleMs) Release();
       else press = animations ? press + (target - press) * (1 - Math.Exp(-dt * 1000 / FollowMs)) : target;
     } else phase += dt * Tempo;
-    if (mode == Mode.Releasing && phase >= (animations ? 1.2 : 0)) { Hide(); return; }
+    if (mode == Mode.Releasing) press = releaseFrom * (1 - Smooth(phase / ReleaseS));
+    if (mode == Mode.Releasing && phase >= (animations ? ReleaseS + 0.15 : 0)) { Hide(); return; }
     if (mode == Mode.Merging && phase >= (animations ? Reach() + 0.72 : 0.6)) { Hide(); return; }
     Move(dt); Draw();
   }
@@ -197,9 +220,9 @@ public static class EdgeBar {
   // Jeder Punkt folgt gefedert der Zielform (Teilschritte von hoechstens 2 ms)
   static void Move(double dt) {
     int n = Math.Max(1, (int)Math.Ceiling(dt / 0.002)); double h = dt / n;
-    bool rel = mode == Mode.Releasing; double k = rel ? 230 : 900, c = rel ? 10 : 34;
+    double k = 900, c = mode == Mode.Releasing ? 60 : 34;                    // beim Abbruch ohne Ueberschwingen
     for (int i = 0; i < th.Length; i++) {
-      double d = Dist(i * step), goal = mode == Mode.Pressing ? PressShape(d) : mode == Mode.Merging && animations ? OpenShape(d) : 0;
+      double d = Dist(i * step), goal = mode != Mode.Merging ? PressShape(d) : animations ? OpenShape(d) : 0;
       if (!animations) { th[i] = goal; continue; }
       for (int j = 0; j < n; j++) { vel[i] += (k * (goal - th[i]) - c * vel[i]) * h; th[i] += vel[i] * h; }
     }
@@ -264,6 +287,30 @@ public static class EdgeBar {
     } catch { } finally { ReleaseDC(IntPtr.Zero, dc); }
   }
 
+  // Streifen laufend nachlesen, solange die Anzeige sichtbar ist. Eigener Thread, weil jedes Lesen ein Bild lang dauert.
+  static volatile int reader;
+  static void StartReader() {
+    bool test = System.IO.File.Exists(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"MouseBridgeForAndroid\log.on"));
+    bool live = Live && !test && haveBack && animations && Warp > 0 && SetWindowDisplayAffinity(form.Handle, 0x11);   // WDA_EXCLUDEFROMCAPTURE
+    if (!live) { SetWindowDisplayAffinity(form.Handle, 0); return; }
+    int me = ++reader, w = bw, h = bh, x = leftEdge ? scr.Left : scr.Right - bw, y = scr.Top;
+    System.Threading.Thread t = new System.Threading.Thread(delegate() {
+      IntPtr dc = CreateCompatibleDC(IntPtr.Zero), bits, bmp, old, screenDc = GetDC(IntPtr.Zero);
+      BMI bi = new BMI { Size = 40, W = w, H = -h, Planes = 1, Bits = 32 };
+      bmp = CreateDIBSection(dc, ref bi, 0, out bits, IntPtr.Zero, 0); old = SelectObject(dc, bmp);
+      int[][] buf = { new int[w * h], new int[w * h], new int[w * h] };      // reihum: gezeichnet wird aus einem aelteren
+      try {
+        for (int n = 0; bmp != IntPtr.Zero && reader == me; n = (n + 1) % 3) {
+          if (!BitBlt(dc, 0, 0, w, h, screenDc, x, y, 0x00CC0020)) break;
+          Marshal.Copy(bits, buf[n], 0, w * h);
+          if (reader == me) back = buf[n];
+          System.Threading.Thread.Sleep(5);
+        }
+      } catch { } finally { SelectObject(dc, old); DeleteObject(bmp); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screenDc); }
+    });
+    t.IsBackground = true; t.Start();
+  }
+
   // Mittlere Farbe rund um die Druckstelle
   static bool SampleBackground(out Color avg) {
     avg = Color.Gray;
@@ -295,23 +342,25 @@ public static class EdgeBar {
     if (dib == IntPtr.Zero) { DeleteDC(dibDc); return false; }
     dibOld = SelectObject(dibDc, dib);
     pix = new int[bw * bh]; back = new int[bw * bh];
-    fall = new int[bw]; for (int x = 0; x < bw; x++) { double f = 1 - x / (double)bw; fall[x] = (int)(f * f * 4096); }   // Verzerrung laeuft ins Bild hinein aus
+    // Verlauf der Verzerrung ins Bild hinein: an der Kante selbst 0 (sonst verschmieren Scrollleisten), dann voll, dann auslaufend
+    fall = new int[bw]; for (int x = 0; x < bw; x++) { double f = 1 - x / (double)bw; fall[x] = (int)(f * f * Smooth(x / (36 * S)) * 4096); }
     return true;
   }
 
   static void Draw() {
     Array.Clear(pix, 0, pix.Length);
-    double fade = Fade(), amp = haveBack && animations ? Warp * S : 0;
+    int[] seen = back;                        // ein Bild lang derselbe Stand
+    double fade = Fade(), amp = haveBack && animations && seen != null && seen.Length == pix.Length ? Warp * S : 0;
     int fr = fill.R, fg = fill.G, fb = fill.B;
-    double line = 1.8 * S, glow = 5 * S;      // halbe Breite der Linie und ihres Scheins
+    double line = 1.2 * S, glow = 4 * S;      // halbe Breite der Linie und ihres Scheins
     // Zeilen sind voneinander unabhaengig -> auf die Kerne verteilt (der UI-Thread verarbeitet auch die Mauseingaben)
     System.Threading.Tasks.Parallel.For(0, Bands, delegate(int band) {
-      int[] px = pix, bk = back, fl = fall; int W = bw;                      // lokal: deutlich schneller als statische Felder
+      int[] px = pix, bk = seen, fl = fall; int W = bw;                      // lokal: deutlich schneller als statische Felder
       for (int y = bh * band / Bands; y < bh * (band + 1) / Bands; y++) {
         double pos = y / step; int i = (int)pos; double d = Dist(y);
         double t = Math.Max(0, (th[i] + (th[i + 1] - th[i]) * (pos - i)) * fade) * S;       // Dicke der Schicht in dieser Zeile
         double slope = (Math.Max(0, th[i + 1]) - Math.Max(0, th[i])) * fade * S / step, cos = 1 / Math.Sqrt(1 + slope * slope);
-        double la = Math.Max(0, Math.Min(1, LineAlpha(d))), sh = amp * WarpShape(d);
+        double la = Line * Math.Max(0, Math.Min(1, LineAlpha(d))), sh = amp * WarpShape(d);
         int row = y * W, dir = leftEdge ? 1 : -1, at = leftEdge ? row : row + W - 1;      // x zaehlt von der Kante ins Bild
         // verzerrtes Bild (deckend); wo nichts verschoben ist, bleibt das Fenster durchsichtig
         if (Math.Abs(sh) > 0.05) {

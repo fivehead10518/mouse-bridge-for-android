@@ -107,9 +107,10 @@ public static class MouseBridgeForAndroid {
   // abgeschnitten. Darum hoechstens ~200 px pro Schritt, passend zum (eingemessenen) Faktor des Geraets.
   const int MaxPosStep = 100;
   static int PosStep { get { return Math.Max(10, Math.Min(MaxPosStep, (int)(200 / Gain))); } }
-  const int FirstPushCounts = 600;          // erstes Festlegen: so weit ueber den Rand hinaus schieben ...
+  const int FirstPushCounts = 300;          // erstes Festlegen: so weit ueber den Rand hinaus schieben ...
   const int FirstPushMinMs = 900;           // ... und mindestens so lange (bewusste Geste, kein Zufall)
-  const int FirstPushPauseMs = 400;         // kurzes Zoegern beim ersten Mal bricht nicht ab
+  const int FirstPushPauseMs = 500;         // so lange darf man pausieren (Finger auf dem Touchpad umsetzen), dann beginnt die Geste von vorn
+  const int FirstPushSlackPx = 3;           // Fingerzittern: so weit darf der Zeiger dabei vom Rand zurueckrutschen
   const int PushCounts = 6;                 // danach: minimales Weiterschieben am Rand genuegt
   const int Inset = 10;                     // Counts Abstand vom Geraeterand beim Eintritt (~20 px)
   const int ReturnInsetPx = 8;              // Abstand vom PC-Rand nach der Rueckkehr
@@ -787,11 +788,17 @@ public static class MouseBridgeForAndroid {
   }
 
   // Auf Windows: Weiterschieben an einem freien Monitorrand zaehlen (Zeiger steht still, Rohdaten laufen weiter)
+  // Geste abgebrochen: Weg und Zeit beginnen von vorn, und die Rand-Anzeige geht im selben Moment zurueck (Druck 0)
+  static void AbortPush() { if (pushCount > 0 && gestureFirst) { barPending = true; barFrac = 0; } pushCount = 0; }
   static void TrackEdgePush(int dx) {
     POINT p; GetCursorPos(out p);
     Rectangle b; int s = EdgeAt(p, dx, out b);
     long now = clock.ElapsedMilliseconds;
-    if (s == Unknown || ButtonsDown() || Captured() || sessionLocked || now < captureBlockedUntil) { pushCount = 0; return; }
+    // Bewusste Geste laeuft und der Zeiger ist noch (fast) am Rand: senkrechte Bewegung und kleines Zurueckrutschen des
+    // Fingers zaehlen nicht mit, setzen den Fortschritt aber auch nicht auf null
+    if (s == Unknown && pushCount > 0 && gestureSlow && now - lastPushMs <= FirstPushPauseMs && pushScreen.Contains(p.X, p.Y) &&
+        (pushSide == Left ? p.X - pushScreen.Left : pushScreen.Right - 1 - p.X) <= FirstPushSlackPx && !ButtonsDown() && !Captured() && !sessionLocked) return;
+    if (s == Unknown || ButtonsDown() || Captured() || sessionLocked || now < captureBlockedUntil) { AbortPush(); return; }
     // Art der Geste wird beim Start festgehalten: geht das Display mittendrin an (Aufwecken bei 60 %),
     // bleibt es eine bewusste Geste - inklusive der Erlaubnis fuer die anderen Raender
     bool newGesture = s != pushSide || b != pushScreen || now - lastPushMs > (gestureSlow ? FirstPushPauseMs : 300) || pushCount == 0;
@@ -799,10 +806,10 @@ public static class MouseBridgeForAndroid {
     // Festgelegt: nur genau diese Kante an genau diesem Monitor. Display aus = wie eine neue Kopplung: jeder
     // freie Rand erlaubt, die bewusste Geste legt ihn neu fest
     bool isSide = s == side && b == sideScreen;
-    if (side != Unknown && !isSide && !gestureDark) { pushCount = 0; return; }
+    if (side != Unknown && !isSide && !gestureDark) { AbortPush(); return; }
     bool dark = gestureDark, slow = gestureSlow;   // bewusste Geste: erstes Festlegen (mit Rand-Anzeige) oder Display aus
     long beatAge = now - Interlocked.Read(ref lastBeatMs);
-    if (beatAge > (dark ? BeatTimeoutDarkMs : BeatGateMs)) { pushCount = 0; return; }   // Geraet antwortet nicht -> nicht wechseln
+    if (beatAge > (dark ? BeatTimeoutDarkMs : BeatGateMs)) { AbortPush(); return; }   // Geraet antwortet nicht -> nicht wechseln
     pushSide = s; pushScreen = b; lastPushMs = now; pushCount += Math.Abs(dx);
     // Bewusste Geste: Strecke UND Mindestdauer; der Fortschritt ist der kleinere der beiden Anteile
     double frac = slow ? Math.Min(pushCount / (double)FirstPushCounts, (now - pushStartMs) / (double)FirstPushMinMs)
@@ -1398,6 +1405,8 @@ public static class MouseBridgeForAndroid {
       Log(string.Format(CultureInfo.InvariantCulture, "<- Windows in {0:F0} ms", Ms(returnTicks)));
     } else Log(L("<- Windows (mit Alt/Win freigegeben)", "<- Windows (released with Alt/Win)"));
     Park();
+    // Testmodus (Datei testanimation.on in DataDir): jeder Wechsel zaehlt wieder als erster, also mit Geste und Rand-Anzeige
+    if (File.Exists(Path.Combine(DataDir, "testanimation.on"))) SetSide(Unknown, Rectangle.Empty, L("Testmodus fuer die Rand-Anzeige", "test mode for the edge indicator"));
   }
 
   // ================= Hauptschleife =================

@@ -29,13 +29,14 @@ public static class EdgeBarPreview {
       };
       page.Show(); Application.DoEvents(); System.Threading.Thread.Sleep(300);
     }
+    EdgeBar.Live = frames == "";                                            // sonst fehlt die Anzeige auf den Einzelbildern
     EdgeBar.Init();
     System.Reflection.MethodInfo draw = typeof(EdgeBar).GetMethod("Tick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
     ((System.Windows.Forms.Timer)Get("timer")).Interval = 100000;            // die Vorschau taktet selbst, um messen zu koennen
     Stopwatch w = Stopwatch.StartNew(); bool switched = false, seen = false; int n = 0; double sum = 0, max = 0, begin = 0;
     while (w.ElapsedMilliseconds < 6000) {
       double t = w.ElapsedMilliseconds / 900.0;
-      if (!switched && t <= (abort ? 0.75 : 1)) { double b0 = w.Elapsed.TotalMilliseconds; EdgeBar.Progress(s, left, y, t); begin = Math.Max(begin, w.Elapsed.TotalMilliseconds - b0); }
+      if (!switched && t <= (abort ? 0.95 : 1)) { double b0 = w.Elapsed.TotalMilliseconds; EdgeBar.Progress(s, left, y, t); begin = Math.Max(begin, w.Elapsed.TotalMilliseconds - b0); }
       if (!abort && !switched && t > 1) { switched = true; EdgeBar.Switched(s, left, y); }
       Application.DoEvents();
       bool on = Get("mode").ToString() != "Hidden";
