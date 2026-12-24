@@ -800,14 +800,14 @@ public static class MouseBridgeForAndroid {
     // freie Rand erlaubt, die bewusste Geste legt ihn neu fest
     bool isSide = s == side && b == sideScreen;
     if (side != Unknown && !isSide && !gestureDark) { pushCount = 0; return; }
-    bool dark = gestureDark, slow = gestureSlow;   // bewusste Geste mit Pille: erstes Festlegen oder Display aus
+    bool dark = gestureDark, slow = gestureSlow;   // bewusste Geste: erstes Festlegen (mit Rand-Anzeige) oder Display aus
     long beatAge = now - Interlocked.Read(ref lastBeatMs);
     if (beatAge > (dark ? BeatTimeoutDarkMs : BeatGateMs)) { pushCount = 0; return; }   // Geraet antwortet nicht -> nicht wechseln
     pushSide = s; pushScreen = b; lastPushMs = now; pushCount += Math.Abs(dx);
     // Bewusste Geste: Strecke UND Mindestdauer; der Fortschritt ist der kleinere der beiden Anteile
     double frac = slow ? Math.Min(pushCount / (double)FirstPushCounts, (now - pushStartMs) / (double)FirstPushMinMs)
                        : pushCount / (double)PushCounts;
-    if (slow) { barPending = true; barScreen = b; barLeft = s == Left; barY = p.Y; barFrac = frac; }
+    if (gestureFirst) { barPending = true; barScreen = b; barLeft = s == Left; barY = p.Y; barFrac = frac; }
     if (dark && !wakeSent && frac >= DarkWakeAt) {
       wakeSent = true; WakeTablet();
       // wer so weit drueckt, dass das Geraet aufwacht, meint diese Kante - auch wenn er danach abbricht

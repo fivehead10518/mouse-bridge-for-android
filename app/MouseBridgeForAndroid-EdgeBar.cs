@@ -1,15 +1,17 @@
-// Optionale Rand-Anzeige fuer Mouse Bridge for Android: "Pille" im Stil des Windows-11-Auswahlindikators.
+// Optionale Rand-Anzeige fuer Mouse Bridge for Android: "Verschmelzen" - die Bildschirmkante gibt nach wie Wackelpudding.
 //
-//  - Seite noch offen: erst nach deutlichem Druecken (ShowAt) erscheint knapp neben der Bildschirmkante eine Pille in
-//    Akzentfarbe, die sich mit dem Druck deutlich in die Laenge dehnt (mind. 0,9 s, siehe Bridge).
-//    Voll = Wechsel: die Pille bleibt kurz voll stehen (Bestaetigung) und rutscht dann mit
-//    Beschleunigung durch die Kante hinaus. Loslassen vor dem Ziel: sie schrumpft und blendet aus.
-//  - Farbe: Windows-Akzentfarbe in der Fluent-Stufe fuers aktuelle Design (hell: AccentDark1,
-//    dunkel: AccentLight2). Hebt sie sich vom tatsaechlichen Hintergrund unter der Pille nicht genug
-//    ab (Kontrast < 3:1), wird die Stufe der Akzentpalette mit dem besten Kontrast genommen.
-//    Feine Haarlinie im Gegenton zur Pille. Wird bei jeder Geste neu gemessen.
-//  - Bewegung: weich eingeblendet und dem Druck nachgefuehrt, sanft auslaufend (350 ms), Fluent accelerate raus (250 ms).
-//    Sind die Windows-Animationseffekte aus, erscheint/verschwindet sie ohne Animation.
+//  - Nur wenn die Geraeteseite neu festgelegt wird (erster Wechsel nach einer neuen Verbindung, siehe gestureFirst in der
+//    Bridge). Danach und in Ruhe liegt nichts ueber dem Bildschirm.
+//  - Druecken (ab ShowAt): von der Zeigerhoehe aus entsteht an der Kante eine schwarze Schicht, als gehoerte sie zum
+//    Bildschirmrand. Der Zeiger drueckt eine Delle nach aussen hinein; das Bild daneben wird mitgezogen (Verzerrung).
+//  - Wechsel: die Delle oeffnet sich nach oben und unten, bis die ganze Kante frei ist; hinter den Fronten laeuft die
+//    Verzerrung als Welle aus, dann leuchtet die Kante einmal in Akzentfarbe. Loslassen vor dem Ziel: federt zurueck.
+//  - Farbe der Linie: Windows-Akzentfarbe in der Fluent-Stufe fuers aktuelle Design (hell: AccentDark1, dunkel:
+//    AccentLight2); bei zu wenig Kontrast zum Hintergrund (< 3:1) die naechste passende Stufe.
+//  - Verzerrung: der Bildschirmstreifen an der Kante wird EINMAL gelesen, bevor etwas sichtbar ist (gemessen ~17 ms pro
+//    Lesen, und das eigene Fenster kaeme mit aufs Bild). Bewegte Inhalte stehen im verzerrten Streifen darum kurz still.
+//    Das Bild bleibt im Arbeitsspeicher und wird danach verworfen.
+//  - Sind die Windows-Animationseffekte aus: ruhige Delle ohne Verzerrung, beim Wechsel kurz die Akzentkante.
 //
 // ENTFERNEN: diese Datei loeschen (oder Enabled = false setzen) und die Bridge neu starten.
 //
@@ -17,24 +19,21 @@
 
 public static class EdgeBar {
   public static bool Enabled = true;          // Anzeige ganz aus
-  public static bool FlashOnSwitch = false;   // Pille auch bei jedem normalen Wechsel kurz zeigen
 
-  // Form (Pixel): startet wie der Windows-11-Indikator (4 x 16 px) und dehnt sich mit dem Druck deutlich
-  const double W0 = 4, W1 = 8, H0 = 16, H1 = 112, HSwitch = 120;
-  // Deckkraft: blendet beim Erscheinen kurz ein und ist dann deckend - dauerhaft halbdurchsichtig mischte sich die
-  // Pille mit dem Hintergrund und fiel vor mittelgrauem Grund unter 3:1 Kontrast (Befund 6)
-  const double A1 = 1.0;
-  const double FadeInMs = 70;                 // Zeitkonstante des Einblendens
-  const int Gap = 3;                          // Abstand der Pille zur Bildschirmkante
-  const double SlideOut = 14;                 // so weit rutscht sie beim Wechsel durch die Kante
-  const int Pad = 2;
-  // Erst ab diesem Druck (0..1) zeigen, damit blosses Beruehren des Rands nichts ausloest. Der Druck ist der
-  // kleinere Anteil aus Strecke und Dauer der Bridge: 0.55 = 330 Mauszaehler UND ca. 0,5 s Druecken
-  const double ShowAt = 0.55;
-  const int IdleMs = 400;                     // so lange kein Druck -> zurueckziehen (wie FirstPushPauseMs der Bridge)
-  const double FollowMs = 120;                // wie weich die Pille dem Druck folgt (groesser = sanfter)
-  const int HoldMs = 600;                     // ab dem Festlegen: sanft auf volle Laenge auslaufen, kurz stehen bleiben
-  const int SettleMs = 350, SlideMs = 250, ReleaseMs = 250;
+  // ---- Einstellen (Pixel bei 100 % Skalierung) ----
+  const double Thick = 16;                    // Dicke der schwarzen Schicht
+  const double Warp = 16;                     // Verzerrung des Bildes neben der Kante (0 = aus)
+  const double Tempo = 1.0;                   // Tempo nach dem Wechsel und beim Loslassen (1 = 100 %)
+  const double WarpDepth = 176;               // so weit ins Bild hinein reicht die Verzerrung
+  // Erst ab diesem Druck (0..1) zeigen, damit blosses Beruehren des Rands nichts ausloest
+  const double ShowAt = 0.35;
+  const int IdleMs = 400;                     // so lange kein Druck -> zurueckfedern (wie FirstPushPauseMs der Bridge)
+  const double FollowMs = 90;                 // wie weich die Delle dem Druck folgt (groesser = sanfter)
+
+  // Laengen ENTLANG der Kante sind in 1/316 der Monitorhoehe angegeben (U = Pixel pro Einheit)
+  const double Units = 316;
+  const double Front = 430;                   // Tempo der Oeffnung nach oben/unten (Einheiten pro Sekunde)
+  const double DentS = 22;                    // halbe Breite der Delle
 
   // ---------- Win32 ----------
   [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
@@ -49,6 +48,9 @@ public static class EdgeBar {
   [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
   [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+  [StructLayout(LayoutKind.Sequential)] struct BMI { public int Size, W, H; public short Planes, Bits; public int Comp, ImgSize, Xp, Yp, Used, Imp, Colors; }
+  [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, ref BMI bi, int usage, out IntPtr bits, IntPtr sec, int off);
+  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int rop);
   [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(PT p, int flags);
   [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int type, out uint x, out uint y);
   // Masse oben gelten fuer 100 % Skalierung; auf skalierten Displays entsprechend vergroessern
@@ -68,22 +70,24 @@ public static class EdgeBar {
   }
 
   // ---------- Zustand ----------
-  enum Mode { Hidden, Pressing, Releasing, Holding, SlidingOut }
+  enum Mode { Hidden, Pressing, Releasing, Merging }
   static BarForm form;
   static System.Windows.Forms.Timer timer;
   static readonly Stopwatch clock = Stopwatch.StartNew();
   static Mode mode = Mode.Hidden;
   static Rectangle scr; static bool leftEdge; static int cy;
-  // Streifen (Breite x Hoehe) am linken/rechten Rand, um cy zentriert und im Monitor gehalten
-  static Rectangle Strip(int sw, int sh) {
-    return new Rectangle(leftEdge ? scr.Left : scr.Right - sw, Math.Max(scr.Top, Math.Min(scr.Bottom - sh, cy - sh / 2)), sw, sh);
-  }
-  static double target, shown;                // Druck 0..1: Ziel und angezeigter (weich nachgefuehrter) Wert
-  static double w, h, a, slide;               // aktuelle Form, Deckkraft, Verschiebung Richtung Kante
-  static double fromW, fromH, fromA, fromS, toW, toH, toA, toS; static long animStart; static int animMs;
+  static bool owed;                           // erste Geste gesehen: der naechste Wechsel wird gezeigt (genau einmal)
+  static double target, press;                // Druck 0..1: Ziel und angezeigter (weich nachgefuehrter) Wert
+  static double time, phase;                  // Sekunden seit Beginn der Geste bzw. seit Wechsel/Loslassen
   static long lastProgressMs, lastTickMs;
-  static Color fill, stroke;
-  static bool animations = true;
+  static Color fill;
+  static bool animations = true, visible;
+  static double[] th, vel;                    // Schicht: Dicke und Geschwindigkeit je Stuetzpunkt entlang der Kante
+  static double U = 1, step = 1;              // Pixel pro Einheit, Pixel zwischen zwei Stuetzpunkten
+  // Fensterstreifen bw x bh an der Kante: back = gelesener Bildschirm, pix = Ausgabe (vormultipliziert)
+  static int bw, bh; static int[] pix, back, fall; static bool haveBack;
+  const int Bands = 32;                       // Zeilenbloecke fuer das parallele Zeichnen
+  static IntPtr dibDc, dib, dibBits, dibOld;
 
   // UI-Thread, einmal beim Start
   public static void Init() {
@@ -94,107 +98,118 @@ public static class EdgeBar {
     timer.Tick += delegate(object s, EventArgs e) { Tick(); };
   }
 
-  // UI-Thread (aus Raw Input): Druck beim ersten Durchdruecken, f = 0..1
+  // UI-Thread (aus Raw Input): Druck beim ersten Durchdruecken, f = 0..1. Hier nicht zeichnen (kommt pro Mausimpuls)
   public static void Progress(Rectangle screen, bool left, int y, double f) {
-    if (form == null || f < ShowAt) return;   // eine noch sichtbare Pille zieht sich nach IdleMs zurueck
-    scr = screen; leftEdge = left; cy = y;
-    if (mode != Mode.Pressing) {              // neue Geste: Design, Akzent und Hintergrund frisch lesen
-      ReadScale(); ReadTheme();
-      if (mode == Mode.Hidden) { shown = 0; w = W0; h = H0; a = 0; }
-      else shown = Math.Max(0, Math.Min(1, (h - H0) / (H1 - H0)));   // ab der sichtbaren Laenge weiter, ohne Sprung
-      slide = 0;
-      mode = Mode.Pressing;
-    }
-    target = Math.Max(0, Math.Min(1, (f - ShowAt) / (1 - ShowAt)));   // ab der Schwelle klein starten, voll = Wechsel
+    if (form == null || f < ShowAt) return;
+    owed = true;
+    if (mode == Mode.Hidden || mode == Mode.Merging || screen != scr || left != leftEdge) Begin(screen, left, y);
+    if (mode == Mode.Releasing) mode = Mode.Pressing;      // ab der sichtbaren Form weiter, ohne Sprung
+    cy = y;
+    target = Math.Max(0, Math.Min(1, (f - ShowAt) / (1 - ShowAt)));
     lastProgressMs = clock.ElapsedMilliseconds;
-    if (!animations) { shown = target; a = A1; }
-    Start();
   }
 
   // beliebiger Thread: Maus ist gerade aufs Geraet gewechselt
   public static void Switched(Rectangle screen, bool left, int y) {
     if (form == null) return;
     form.BeginInvoke((MethodInvoker)delegate {
-      if (mode != Mode.Pressing && mode != Mode.Releasing) {
-        if (!FlashOnSwitch) return;
-        scr = screen; leftEdge = left; cy = y; ReadScale(); ReadTheme(); w = W1; h = H1; a = A1; slide = 0;
-      }
-      // erst kurz voll stehen bleiben (Bestaetigung), dann durch die Kante hinausrutschen
-      if (!animations) { w = W1; h = HSwitch; a = A1; slide = 0; mode = Mode.Holding; animStart = clock.ElapsedMilliseconds; animMs = 0; Start(); return; }
-      Animate(Mode.Holding, W1, HSwitch, A1, 0, SettleMs);
-      Start();
+      if (!owed) return;
+      owed = false;
+      // nach dem Aufwecken des Geraets kann die Schicht schon zurueckgefedert sein
+      if (mode == Mode.Hidden || screen != scr || left != leftEdge) Begin(screen, left, y);
+      if (mode == Mode.Hidden) return;
+      cy = y; mode = Mode.Merging; phase = 0;
     });
   }
 
-  // ---------- Animation ----------
-  // Uhr nur beim Anlaufen stellen: jeder Mausimpuls ruft Start auf - sonst kaeme die Pille beim Druecken kaum voran
-  // und schoesse erst beim Wechsel auf volle Laenge
-  static void Start() { if (!timer.Enabled) { lastTickMs = clock.ElapsedMilliseconds; timer.Start(); } Draw(); }
+  static void Begin(Rectangle screen, bool left, int y) {
+    Hide();
+    scr = screen; leftEdge = left; cy = y;
+    ReadScale();
+    U = scr.Height / Units; step = 8 * S;
+    int n = (int)Math.Ceiling(scr.Height / step) + 2;
+    th = new double[n]; vel = new double[n];
+    if (!MakeDib()) return;
+    ReadStrip(); ReadTheme();
+    target = press = time = phase = 0;
+    mode = Mode.Pressing; lastProgressMs = lastTickMs = clock.ElapsedMilliseconds;
+    timer.Start();
+  }
 
-  static void Animate(Mode m, double tw, double th, double ta, double ts, int ms) {
-    mode = m; fromW = w; fromH = h; fromA = a; fromS = slide; toW = tw; toH = th; toA = ta; toS = ts;
-    animStart = clock.ElapsedMilliseconds; animMs = ms;
+  static void Hide() {
+    mode = Mode.Hidden; timer.Stop(); visible = false; ShowWindow(form.Handle, 0);
+    if (dib != IntPtr.Zero) { SelectObject(dibDc, dibOld); DeleteObject(dib); DeleteDC(dibDc); dib = IntPtr.Zero; }
+    pix = back = null; haveBack = false;      // gelesenes Bild verwerfen
+  }
+
+  // ---------- Bewegung ----------
+  static double Smooth(double x) { x = Math.Max(0, Math.Min(1, x)); return x * x * (3 - 2 * x); }
+  static double Bell(double x, double s) { return Math.Exp(-x * x / (2 * s * s)); }
+  static double Dist(double y) { return Math.Abs(y - (cy - scr.Top)) / U; }   // Abstand zur Druckstelle in Einheiten
+
+  // Zielform beim Druecken: Schicht waechst von der Druckstelle aus, darin die Delle mit aufgequollenen Raendern
+  static double PressShape(double d) {
+    double layer = Smooth(press / 0.6) * Smooth((press * 300 - d) / 90 + 0.5), dent = Smooth(press * 1.15);
+    double r = layer * (1 - dent * Bell(d, DentS) * 1.08) + 0.45 * dent * Bell(d - DentS * 2.6, DentS * 0.8) * Smooth(press / 0.5);
+    if (animations && press > 0.75) r += Math.Sin(time * 70) * (press - 0.75) * 0.5 * Bell(d - DentS * 2, DentS);   // gespannt
+    return r * Thick;
+  }
+  // Zielform nach dem Wechsel: oeffnet sich, an den Fronten ein kleiner Wulst
+  static double OpenShape(double d) {
+    double fr = (phase - 0.02) * Front;
+    return Thick * (Smooth((d - fr) / 50 + 0.5) + 0.5 * Bell(d - fr - 34, 18)) * (1 - Smooth((phase - 0.5) / 0.35));
+  }
+  // Verzerrung entlang der Kante (-1..1): > 0 zieht das Bild nach aussen
+  static double DentWarp(double d) { return Bell(d, 30) - 0.45 * Bell(d - 62, 24); }
+  static double WarpShape(double d) {
+    if (mode == Mode.Pressing) return Smooth(press * 1.1) * DentWarp(d);
+    if (mode == Mode.Releasing) return Smooth(press * 1.1) * Math.Cos(phase * 16) * Math.Exp(-phase * 5) * DentWarp(d) * Fade();
+    // die Verzerrung der Delle klingt aus, waehrend die Welle hinter den Fronten nach oben und unten laeuft
+    double b = phase * Front - d, k = Smooth(phase / 0.12);
+    double w = b < -30 ? 0 : Smooth((b + 30) / 40) * Math.Cos(b / 19) * Math.Exp(-Math.Max(0, b) / 85) * (1 - Smooth((phase - 0.6) / 0.5));
+    return w * k + (1 - k) * Smooth(press * 1.1) * DentWarp(d);
+  }
+  static double Fade() { return mode == Mode.Releasing ? 1 - Smooth((phase - 0.8) / 0.4) : 1; }
+  static double Reach() { return Math.Max(Dist(0), Dist(scr.Height)) / Front; }   // Sekunden, bis beide Ecken erreicht sind
+  static double LineAlpha(double d) {
+    if (mode == Mode.Pressing) return press * Bell(d, 50);
+    if (mode == Mode.Releasing) return press * Bell(d, 50) * (1 - Smooth(phase / 0.4));
+    if (!animations) return 1;
+    double fr = phase * Front, r = Reach();
+    return Smooth((fr - d) / 40 + 0.5) * (1 - Smooth((phase - r - 0.3) / 0.4)) * (0.65 + 0.35 * Bell(d - fr, 28) + 0.35 * Bell(phase - r - 0.1, 0.09));
   }
 
   static void Tick() {
+    if (mode == Mode.Hidden) { timer.Stop(); return; }
     long now = clock.ElapsedMilliseconds;
-    double dt = Math.Max(1, now - lastTickMs); lastTickMs = now;
-    switch (mode) {
-      case Mode.Pressing:
-        if (now - lastProgressMs >= IdleMs) {       // losgelassen -> schrumpfen und ausblenden
-          if (!animations) { Hide(); return; }
-          Animate(Mode.Releasing, W0, H0, 0, 0, ReleaseMs);
-          break;
-        }
-        shown += (target - shown) * (1 - Math.Exp(-dt / FollowMs));   // exponentiell = Fluent "decelerate"
-        w = W0 + (W1 - W0) * shown; h = H0 + (H1 - H0) * shown; a += (A1 - a) * (1 - Math.Exp(-dt / FadeInMs));
-        break;
-      case Mode.Holding: {
-        long t = now - animStart;
-        if (animMs > 0) {                           // sanft auf volle Groesse auslaufen
-          double e = Bezier(0.3, 0.6, 0.3, 1.0, Math.Min(1, t / (double)animMs));
-          w = fromW + (toW - fromW) * e; h = fromH + (toH - fromH) * e; a = fromA + (toA - fromA) * e;
-        }
-        if (t >= HoldMs) {
-          if (!animations) { Hide(); return; }
-          Animate(Mode.SlidingOut, W1, HSwitch, 0, Gap + W1 + SlideOut, SlideMs);
-        }
-        break;
-      }
-      case Mode.Releasing: case Mode.SlidingOut: {
-        double k = Math.Min(1, (now - animStart) / (double)animMs);
-        double e = Bezier(0.7, 0.0, 1.0, 0.5, k);                     // Fluent accelerate
-        double ea = mode == Mode.SlidingOut ? Bezier(0.7, 0.0, 1.0, 0.5, Math.Max(0, k * 1.6 - 0.6)) : e;  // erst rutschen, dann ausblenden
-        w = fromW + (toW - fromW) * e; h = fromH + (toH - fromH) * e; slide = fromS + (toS - fromS) * e;
-        a = fromA + (toA - fromA) * ea;
-        if (k >= 1) { Hide(); return; }
-        break;
-      }
-      default: timer.Stop(); return;
-    }
-    Draw();
+    double dt = Math.Min(50, now - lastTickMs) / 1000.0; lastTickMs = now;
+    if (dt <= 0) return;
+    time += dt;
+    if (mode == Mode.Pressing) {
+      if (now - lastProgressMs >= IdleMs) { mode = Mode.Releasing; phase = 0; }
+      else press = animations ? press + (target - press) * (1 - Math.Exp(-dt * 1000 / FollowMs)) : target;
+    } else phase += dt * Tempo;
+    if (mode == Mode.Releasing && phase >= (animations ? 1.2 : 0)) { Hide(); return; }
+    if (mode == Mode.Merging && phase >= (animations ? Reach() + 0.72 : 0.6)) { Hide(); return; }
+    Move(dt); Draw();
   }
 
-  static void Hide() { mode = Mode.Hidden; timer.Stop(); ShowWindow(form.Handle, 0); }
-
-  // CSS-artige cubic-bezier(x1,y1,x2,y2): y fuer gegebenes x (Zeitanteil)
-  static double Bezier(double x1, double y1, double x2, double y2, double x) {
-    if (x <= 0) return 0; if (x >= 1) return 1;
-    double t = x;
-    for (int i = 0; i < 8; i++) {
-      double cx = 3 * x1 * t * (1 - t) * (1 - t) + 3 * x2 * t * t * (1 - t) + t * t * t - x;
-      double dx = 3 * x1 * (1 - t) * (1 - t) + 6 * (x2 - x1) * t * (1 - t) + 3 * (1 - x2) * t * t;
-      if (Math.Abs(cx) < 1e-5 || Math.Abs(dx) < 1e-6) break;
-      t = Math.Max(0, Math.Min(1, t - cx / dx));
+  // Jeder Punkt folgt gefedert der Zielform (Teilschritte von hoechstens 2 ms)
+  static void Move(double dt) {
+    int n = Math.Max(1, (int)Math.Ceiling(dt / 0.002)); double h = dt / n;
+    bool rel = mode == Mode.Releasing; double k = rel ? 230 : 900, c = rel ? 10 : 34;
+    for (int i = 0; i < th.Length; i++) {
+      double d = Dist(i * step), goal = mode == Mode.Pressing ? PressShape(d) : mode == Mode.Merging && animations ? OpenShape(d) : 0;
+      if (!animations) { th[i] = goal; continue; }
+      for (int j = 0; j < n; j++) { vel[i] += (k * (goal - th[i]) - c * vel[i]) * h; th[i] += vel[i] * h; }
     }
-    return 3 * y1 * t * (1 - t) * (1 - t) + 3 * y2 * t * t * (1 - t) + t * t * t;
   }
 
   // ---------- Design / Farben ----------
   const double MinContrast = 3.0;             // WCAG-Mindestkontrast fuer grafische Elemente
 
-  // Liest Design und Akzentpalette, misst den Hintergrund unter der Pille und waehlt die Farbe.
-  // Erst nach dem Setzen von scr/leftEdge/cy aufrufen.
+  // Liest Design und Akzentpalette, misst den Hintergrund an der Druckstelle und waehlt die Farbe der Linie.
+  // Erst nach ReadStrip aufrufen.
   static void ReadTheme() {
     bool light = true;
     // Akzentpalette: Light3, Light2, Light1, Base, Dark1, Dark2, Dark3 (Standard: Windows-Blau)
@@ -233,29 +248,33 @@ public static class EdgeBar {
         fill = Contrast(neutral, bg) > best ? neutral : bestC;
       }
     }
-    // Haarlinie im Gegenton zur Pille
-    stroke = Luminance(fill) > 0.3 ? Color.FromArgb(110, 0, 0, 0) : Color.FromArgb(150, 255, 255, 255);
     bool anim = true;
     SystemParametersInfo(0x1042, 0, ref anim, 0);          // SPI_GETCLIENTAREAANIMATION
     animations = anim;
   }
 
-  // Mittlere Farbe des Bildschirmstreifens, auf dem die Pille erscheint (Overlay selbst wird nicht mit erfasst)
+  // Bildschirmstreifen an der Kante lesen (bevor das eigene Fenster sichtbar ist)
+  static void ReadStrip() {
+    haveBack = false;
+    IntPtr dc = GetDC(IntPtr.Zero);
+    try {
+      if (BitBlt(dibDc, 0, 0, bw, bh, dc, leftEdge ? scr.Left : scr.Right - bw, scr.Top, 0x00CC0020)) {
+        Marshal.Copy(dibBits, back, 0, back.Length); haveBack = true;
+      }
+    } catch { } finally { ReleaseDC(IntPtr.Zero, dc); }
+  }
+
+  // Mittlere Farbe rund um die Druckstelle
   static bool SampleBackground(out Color avg) {
     avg = Color.Gray;
-    try {
-      Rectangle st = Strip((int)(20 * S), (int)(H1 * S));
-      int sw = st.Width, sh = st.Height;
-      using (Bitmap b = new Bitmap(sw, sh))
-      using (Graphics g = Graphics.FromImage(b)) {
-        g.CopyFromScreen(st.X, st.Y, 0, 0, b.Size);
-        long r = 0, gr = 0, bl = 0, n = 0;
-        for (int yy = 0; yy < sh; yy += 3) for (int xx = 0; xx < sw; xx += 3) { Color c = b.GetPixel(xx, yy); r += c.R; gr += c.G; bl += c.B; n++; }
-        if (n == 0) return false;
-        avg = Color.FromArgb((int)(r / n), (int)(gr / n), (int)(bl / n));
-        return true;
-      }
-    } catch { return false; }
+    if (!haveBack) return false;
+    int sw = Math.Min(bw, (int)(20 * S)), half = (int)(56 * S), mid = cy - scr.Top;
+    long r = 0, g = 0, b = 0, n = 0;
+    for (int y = Math.Max(0, mid - half); y < Math.Min(bh, mid + half); y += 3)
+      for (int x = 0; x < sw; x += 3) { int c = back[y * bw + (leftEdge ? x : bw - 1 - x)]; r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; n++; }
+    if (n == 0) return false;
+    avg = Color.FromArgb((int)(r / n), (int)(g / n), (int)(b / n));
+    return true;
   }
 
   static double Luminance(Color c) {
@@ -268,41 +287,65 @@ public static class EdgeBar {
   }
 
   // ---------- Zeichnen ----------
-  static void Draw() {
-    if (a <= 0.01 || w < 0.5 || h < 1) { ShowWindow(form.Handle, 0); return; }
-    // Fenster = Streifen von der Kante bis hinter die Pille; was beim Hinausrutschen ueber die Kante
-    // ragt, wird abgeschnitten -> sieht aus, als verschwinde die Pille durch die Kante
-    double gap = Gap * S, pad = Pad * S, ws = w * S, hs = h * S, sl = slide * S;
-    Rectangle st = Strip((int)Math.Ceiling(gap + W1 * S + pad * 2), (int)Math.Ceiling(Math.Max(hs, HSwitch * S) + pad * 2));
-    int bw = st.Width, bh = st.Height, x = st.X, y = st.Y;
-    using (Bitmap bmp = new Bitmap(bw, bh, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
-    using (Graphics g = Graphics.FromImage(bmp)) {
-      g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-      g.Clear(Color.Transparent);
-      float px = leftEdge ? (float)(gap - sl) : (float)(bw - gap - ws + sl);
-      RectangleF r = new RectangleF(px, (float)((bh - hs) / 2), (float)ws, (float)hs);
-      using (System.Drawing.Drawing2D.GraphicsPath path = Pill(r)) {
-        using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
-        using (Pen p = new Pen(stroke, (float)S)) g.DrawPath(p, path);
-      }
-      IntPtr screenDc = GetDC(IntPtr.Zero), memDc = CreateCompatibleDC(screenDc);
-      IntPtr hBmp = bmp.GetHbitmap(Color.FromArgb(0)), oldBmp = SelectObject(memDc, hBmp);
-      PT pos = new PT { X = x, Y = y }, src = new PT();
-      SZ size = new SZ { W = bw, H = bh };
-      BLEND bl = new BLEND { Op = 0, Flags = 0, Alpha = (byte)Math.Max(0, Math.Min(255, a * 255)), Format = 1 };
-      UpdateLayeredWindow(form.Handle, screenDc, ref pos, ref size, memDc, ref src, 0, ref bl, 2);
-      SelectObject(memDc, oldBmp); DeleteObject(hBmp); DeleteDC(memDc); ReleaseDC(IntPtr.Zero, screenDc);
-    }
-    ShowWindow(form.Handle, 4);               // SW_SHOWNOACTIVATE
+  static bool MakeDib() {
+    bw = Math.Min(scr.Width / 2, (int)Math.Ceiling(Math.Max(WarpDepth, Thick * 2 + 12) * S)); bh = scr.Height;
+    BMI bi = new BMI { Size = 40, W = bw, H = -bh, Planes = 1, Bits = 32 };
+    dibDc = CreateCompatibleDC(IntPtr.Zero);
+    dib = CreateDIBSection(dibDc, ref bi, 0, out dibBits, IntPtr.Zero, 0);
+    if (dib == IntPtr.Zero) { DeleteDC(dibDc); return false; }
+    dibOld = SelectObject(dibDc, dib);
+    pix = new int[bw * bh]; back = new int[bw * bh];
+    fall = new int[bw]; for (int x = 0; x < bw; x++) { double f = 1 - x / (double)bw; fall[x] = (int)(f * f * 4096); }   // Verzerrung laeuft ins Bild hinein aus
+    return true;
   }
 
-  // Abgerundetes Rechteck mit vollem Radius (Pillenform)
-  static System.Drawing.Drawing2D.GraphicsPath Pill(RectangleF r) {
-    System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath();
-    float d = Math.Min(r.Width, r.Height);
-    p.AddArc(r.X, r.Y, d, d, 180, 180);
-    p.AddArc(r.X, r.Bottom - d, d, d, 0, 180);
-    p.CloseFigure();
-    return p;
+  static void Draw() {
+    Array.Clear(pix, 0, pix.Length);
+    double fade = Fade(), amp = haveBack && animations ? Warp * S : 0;
+    int fr = fill.R, fg = fill.G, fb = fill.B;
+    double line = 1.8 * S, glow = 5 * S;      // halbe Breite der Linie und ihres Scheins
+    // Zeilen sind voneinander unabhaengig -> auf die Kerne verteilt (der UI-Thread verarbeitet auch die Mauseingaben)
+    System.Threading.Tasks.Parallel.For(0, Bands, delegate(int band) {
+      int[] px = pix, bk = back, fl = fall; int W = bw;                      // lokal: deutlich schneller als statische Felder
+      for (int y = bh * band / Bands; y < bh * (band + 1) / Bands; y++) {
+        double pos = y / step; int i = (int)pos; double d = Dist(y);
+        double t = Math.Max(0, (th[i] + (th[i + 1] - th[i]) * (pos - i)) * fade) * S;       // Dicke der Schicht in dieser Zeile
+        double slope = (Math.Max(0, th[i + 1]) - Math.Max(0, th[i])) * fade * S / step, cos = 1 / Math.Sqrt(1 + slope * slope);
+        double la = Math.Max(0, Math.Min(1, LineAlpha(d))), sh = amp * WarpShape(d);
+        int row = y * W, dir = leftEdge ? 1 : -1, at = leftEdge ? row : row + W - 1;      // x zaehlt von der Kante ins Bild
+        // verzerrtes Bild (deckend); wo nichts verschoben ist, bleibt das Fenster durchsichtig
+        if (Math.Abs(sh) > 0.05) {
+          int sh8 = (int)(sh * 256), top = (W - 1) * 256 - 1;                 // Festkomma: 1/256 Pixel
+          for (int x = Math.Min(W, (int)t); x < W; x++) {
+            int src = x * 256 + (sh8 * fl[x] >> 12);
+            if (src < 0) src = 0; if (src > top) src = top;
+            int x0 = src >> 8, w = src & 255, c0 = bk[at + dir * x0], c1 = bk[at + dir * (x0 + 1)];
+            int rb = (int)(((uint)(c0 & 0xFF00FF) * (uint)(256 - w) + (uint)(c1 & 0xFF00FF) * (uint)w) >> 8) & 0xFF00FF;
+            int gg = (((c0 & 0xFF00) * (256 - w) + (c1 & 0xFF00) * w) >> 8) & 0xFF00;
+            px[at + dir * x] = unchecked((int)0xFF000000) | rb | gg;
+          }
+        }
+        // schwarze Schicht mit weichem Rand, darauf die Linie samt Schein
+        int end = Math.Min(W, (int)Math.Ceiling(t + (la > 0.02 ? glow * 2 + 2 : 1)));
+        for (int x = 0; x < end; x++) {
+          double black = Math.Max(0, Math.Min(1, t - x)), a = 0;
+          if (la > 0.02) {
+            double e = Math.Abs(x + 0.5 - (t + 1.5 * S)) * cos;
+            a = la * Math.Max(Math.Max(0, Math.Min(1, line - e + 0.5)), 0.3 * Smooth(1 - e / glow));
+          }
+          if (black <= 0 && a <= 0) continue;
+          int p = at + dir * x, c = px[p]; double k = (1 - black) * (1 - a);
+          int al = (int)(255 - (255 - ((c >> 24) & 255)) * k + 0.5);
+          int r = (int)(((c >> 16) & 255) * k + fr * a), g = (int)(((c >> 8) & 255) * k + fg * a), b = (int)((c & 255) * k + fb * a);
+          px[p] = (al << 24) | (Math.Min(r, al) << 16) | (Math.Min(g, al) << 8) | Math.Min(b, al);
+        }
+      }
+    });
+    Marshal.Copy(pix, 0, dibBits, pix.Length);
+    PT dst = new PT { X = leftEdge ? scr.Left : scr.Right - bw, Y = scr.Top }, zero = new PT();
+    SZ size = new SZ { W = bw, H = bh };
+    BLEND bl = new BLEND { Op = 0, Flags = 0, Alpha = 255, Format = 1 };
+    UpdateLayeredWindow(form.Handle, IntPtr.Zero, ref dst, ref size, dibDc, ref zero, 0, ref bl, 2);
+    if (!visible) { visible = true; ShowWindow(form.Handle, 4); }               // SW_SHOWNOACTIVATE
   }
 }
