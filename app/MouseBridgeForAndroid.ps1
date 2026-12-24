@@ -1,4 +1,4 @@
-﻿# Mouse Bridge for Android 1.2.0 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
+﻿# Mouse Bridge for Android 1.2.1 - PC-Maus und -Tastatur nahtlos auf ein Android-Geraet (Tablet oder Smartphone) schieben.
 #
 #  - Beim ersten Start: Assistent zum Koppeln mit dem Geraet ("Debugging ueber WLAN" oder USB). Die Kopplung
 #    und alle Einstellungen liegen pro Benutzer in %APPDATA%\MouseBridgeForAndroid. Ein Protokoll schreibt sie nicht (nur fuer Tests, siehe Log).
